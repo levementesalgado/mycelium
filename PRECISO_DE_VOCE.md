@@ -1,3 +1,7 @@
+> 📝 Notas internas da equipe — ignore se veio parar aqui por acaso.
+> (Mas se quiser ver como o projeto realmente é feito, fique à vontade.)
+
+
 # Coisas que preciso de você (Tsukio)
 
 ## Setup & dados
