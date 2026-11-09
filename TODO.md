@@ -51,6 +51,11 @@
 - [x] `Pipeline::summary()` agora mostra parâmetros reais (n_reservoir, lambda, canais CNN, trees RF)
 - [x] `TODO.md` atualizado
 
+### Pipeline unificado (arquitetura)
+- [x] `Pipeline::base()` centraliza defaults dos 4 construtores (sem duplicação)
+- [x] CNN `train()` usa `extract_features()` do modo (8 features + reservoir), igual ao `predict()` — corrige dimensão do fallback
+- [x] `docs/pipeline-unificado.md` criado (o que foi juntado e o que NÃO foi: SVM Rust, ImageFeatures, RC→CNN end-to-end)
+
 ### Infra
 - [x] `serde` com feature `derive` adicionado ao Cargo.toml (para serializar Config)
 

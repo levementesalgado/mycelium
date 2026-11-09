@@ -42,17 +42,17 @@ fn nearest_square(n: usize) -> usize {
 }
 
 impl Pipeline {
-    pub fn classical(ridge_lambda: f64) -> Self {
-        let device = Device::Cpu;
+    // Base única: defaults compartilhados, construtores só ajustam o que muda por modo.
+    fn base(mode: PipelineMode) -> Self {
         Self {
-            mode: PipelineMode::Classical,
-            device,
+            mode,
+            device: Device::Cpu,
             reservoir: None,
             n_reservoir: 100,
             spectral_radius: 0.9,
             leak_rate: 0.3,
-            ridge_lambda,
-            classifier: RidgeClassifier::new(ridge_lambda.max(1e-8)),
+            ridge_lambda: 1e-3,
+            classifier: RidgeClassifier::new(1e-3),
             rf: RandomForest::new(50, 6),
             cnn: None,
             cnn_lr: 0.001,
@@ -68,6 +68,13 @@ impl Pipeline {
         }
     }
 
+    pub fn classical(ridge_lambda: f64) -> Self {
+        let mut p = Self::base(PipelineMode::Classical);
+        p.ridge_lambda = ridge_lambda;
+        p.classifier = RidgeClassifier::new(ridge_lambda.max(1e-8));
+        p
+    }
+
     pub fn reservoir(n_reservoir: usize, spectral_radius: f64, leak_rate: f64, ridge_lambda: f64) -> Self {
         let device = Device::Cpu;
         let reservoir = Reservoir::new(1, n_reservoir, spectral_radius, leak_rate, &device);
@@ -78,28 +85,14 @@ impl Pipeline {
                 None
             }
         };
-        Self {
-            mode: PipelineMode::Reservoir,
-            device,
-            reservoir,
-            n_reservoir,
-            spectral_radius,
-            leak_rate,
-            ridge_lambda,
-            classifier: RidgeClassifier::new(ridge_lambda.max(1e-8)),
-            rf: RandomForest::new(50, 6),
-            cnn: None,
-            cnn_lr: 0.001,
-            cnn_epochs: 50,
-            conv1_channels: 32,
-            conv2_channels: 64,
-            kernel_size: 3,
-            wavelet_threshold: 0.5,
-            cnn_dropout: 0.0,
-            cancelled: false,
-            classes: Vec::new(),
-            trained: false,
-        }
+        let mut p = Self::base(PipelineMode::Reservoir);
+        p.reservoir = reservoir;
+        p.n_reservoir = n_reservoir;
+        p.spectral_radius = spectral_radius;
+        p.leak_rate = leak_rate;
+        p.ridge_lambda = ridge_lambda;
+        p.classifier = RidgeClassifier::new(ridge_lambda.max(1e-8));
+        p
     }
 
     pub fn cnn(n_reservoir: usize, spectral_radius: f64, leak_rate: f64, lr: f64, epochs: usize,
@@ -117,54 +110,27 @@ impl Pipeline {
                 None
             }
         };
-        Self {
-            mode: PipelineMode::Cnn,
-            device,
-            reservoir,
-            n_reservoir: n_sq,
-            spectral_radius,
-            leak_rate,
-            ridge_lambda: 1e-3,
-            classifier: RidgeClassifier::new(1.0),
-            rf: RandomForest::new(50, 6),
-            cnn: None,
-            cnn_lr: lr,
-            cnn_epochs: epochs,
-            conv1_channels: conv1_ch,
-            conv2_channels: conv2_ch,
-            kernel_size: kernel,
-            wavelet_threshold: 0.5,
-            cnn_dropout: 0.0,
-            cancelled: false,
-            classes: Vec::new(),
-            trained: false,
-        }
+        let mut p = Self::base(PipelineMode::Cnn);
+        p.reservoir = reservoir;
+        p.n_reservoir = n_sq;
+        p.spectral_radius = spectral_radius;
+        p.leak_rate = leak_rate;
+        p.ridge_lambda = 1e-3;
+        p.classifier = RidgeClassifier::new(1.0);
+        p.cnn_lr = lr;
+        p.cnn_epochs = epochs;
+        p.conv1_channels = conv1_ch;
+        p.conv2_channels = conv2_ch;
+        p.kernel_size = kernel;
+        p
     }
 
     pub fn random_forest(n_estimators: usize, max_depth: usize) -> Self {
-        let device = Device::Cpu;
-        Self {
-            mode: PipelineMode::RandomForest,
-            device,
-            reservoir: None,
-            n_reservoir: 100,
-            spectral_radius: 0.9,
-            leak_rate: 0.3,
-            ridge_lambda: 0.0,
-            classifier: RidgeClassifier::new(1.0),
-            rf: RandomForest::new(n_estimators, max_depth),
-            cnn: None,
-            cnn_lr: 0.001,
-            cnn_epochs: 50,
-            conv1_channels: 32,
-            conv2_channels: 64,
-            kernel_size: 3,
-            wavelet_threshold: 0.5,
-            cnn_dropout: 0.0,
-            cancelled: false,
-            classes: Vec::new(),
-            trained: false,
-        }
+        let mut p = Self::base(PipelineMode::RandomForest);
+        p.ridge_lambda = 0.0;
+        p.classifier = RidgeClassifier::new(1.0);
+        p.rf = RandomForest::new(n_estimators, max_depth);
+        p
     }
 
     pub fn extract_features(&self, signal: &[f64]) -> Vec<f64> {
@@ -232,11 +198,10 @@ impl Pipeline {
                 self.trained = true;
             }
             PipelineMode::Cnn => {
+                // classifier do fallback e CNN usam o mesmo vetor (features + reservoir),
+                // igual ao predict().
                 let feats: Vec<Vec<f64>> = labeled.iter()
-                    .map(|s| {
-                        let sf = extract_features(&s.signal);
-                        features_to_vec(&sf)
-                    }).collect();
+                    .map(|s| self.extract_features(&s.signal)).collect();
                 let labels: Vec<String> = labeled.iter()
                     .map(|s| s.ground_truth.clone()).collect();
 
