@@ -1,5 +1,47 @@
 # BOM primeira fase, shiitake em Petri, 12 placas, 15 dias
 
+## Auditoria de preco, 2027-01-01, onde os 2 mil foram
+
+Mateus tinha razao em estranhar. O total de R$ 2.343,63 nao era preco de loja somado, era desenho inflado: 12 modulos ADS1115 para 2 pares por placa, 50 m de cabo, tecido Faraday importado, rolo de inox de 0,5 kg, caixa termica mais controlador mais atuador, balanca, fita de pH, regua, frascos e consumiveis em pacote grande, tudo como se nada ja existisse em casa e toda provisao fosse compra certa. Provisao nao e preco. Indice de busca nao e pagina conferida. Abaixo, cada linha diz fonte, tipo de fonte e corte.
+
+### Minimo real, 1 gaiola, 12 Petri, 1 par diferencial por placa, 15 dias
+
+Um par por placa basta no piloto. O segundo par, perto e longe, e recomendado, nao obrigatorio. Com 12 canais diferenciais sao 6 modulos ADS1115, 3 em cada barramento I2C do ESP32, sem multiplexador.
+
+| Item | Qtd | Preco usado | Fonte em 2027-01-01 | Subtotal |
+|---|---:|---:|---|---:|
+| ADS1115 modulo | 6 | R$ 20,99 | Indice Natal Makers, conferir estoque. Magalu indice R$ 21,90 | R$ 125,94 |
+| ESP32 DevKit V1 | 1 | R$ 46,90 | Indice Multi Robotica | R$ 46,90 |
+| Modulo microSD | 1 | R$ 19,00 | Indice Magazine Luiza marketplace | R$ 19,00 |
+| microSD 32 GB | 1 | R$ 75,00 | Indice Magazine Luiza, conferir originalidade. Terabyte indice R$ 99,90 | R$ 75,00 |
+| Celula 18650 2600 mAh | 8 | Pacote de 4 por R$ 95,84 | Indice Mercado Livre, celula reaproveitada de pack, testar capacidade. Nova indice R$ 29,50 cada | R$ 191,68 |
+| BMS 2S, suporte e carregador | 1 lote | Provisao R$ 65,00 | Provisao, nao preco conferido | R$ 65,00 |
+| Tela mosquiteiro aluminio 1,2 por 1 m | 2 | R$ 39,55 | Indice MadeiraMadeira. Substitui tecido Faraday importado, continuidade medida manda | R$ 79,10 |
+| Cabo manga blindado 2 vias | 15 m | R$ 3,14 por m | Pagina Proton Cabos lida na rodada anterior. Cabo de rede ja em casa zera esta linha | R$ 47,10 |
+| Jumpers e conectores | 1 lote | Provisao R$ 40,00 | Provisao | R$ 40,00 |
+| Eletrodo fio inox fino ou grafite | 1 lote | Provisao R$ 25,00 | Provisao. Rolo de 0,5 kg de R$ 124,51 era exagero | R$ 25,00 |
+| Petri descartavel 90 mm, pacote 10 | 2 | R$ 9,56 | Indice Instrumental Tecnico. 20 placas, nao 40 | R$ 19,12 |
+| PDA sache para 1 L | 1 | R$ 78,51 | Indice Sullab. Meio caseiro pode cortar, sem fonte barata conferida aqui | R$ 78,51 |
+| Alca, bisturi e pinca | 1 lote | Provisao R$ 30,00 | Provisao. Pinca provavel ja em casa | R$ 30,00 |
+| Alcool, luva, mascara e filme | 1 lote | Provisao R$ 70,00 | Provisao farmacia. Pacote grande anterior somava R$ 164,77 | R$ 70,00 |
+| Caixa isopor e termometro | 1 lote | Provisao R$ 55,00 | Provisao. Sem STC no minimo, ambiente da casa registrado | R$ 55,00 |
+| Total minimo real |  |  | Sem frete, sem cultura pura | R$ 967,35 |
+
+Se ja tiver celulas 18650 testadas, cabo de rede, balanca, regua, frasco de vidro, pinca e multimetro, o desembolso cai para perto de R$ 700,00. Bateria e a maior linha, R$ 256,68 com BMS e carregador, e mesmo ela cai se houver pack reaproveitavel em casa.
+
+### Recomendado, sem inflar
+
+Minimo real mais segundo par por placa com 6 ADS1115 e cabo extra, perto de R$ 156,00, cartao reserva R$ 75,00, ESP32 reserva R$ 46,90 e STC 1000 indice R$ 40,76 mais atuador provisao R$ 50,00. Total recomendado perto de R$ 1.336,00 sem frete e sem cultura pura. Multimetro e gerador so entram se nao tiver, e sao ferramenta de bancada, nao custo do experimento.
+
+### Cortes da auditoria
+
+Doze ADS1115 viram seis no minimo. Multiplexador TCA9548A sai, dois barramentos I2C resolvem. Cinquenta metros de cabo viram quinze. Tecido Faraday de R$ 198,72 vira tela de aluminio de R$ 79,10, com prova de continuidade e ruido, nao por fe. Cartao de 64 GB de R$ 124,90 vira 32 GB, porque o bruto de 15 dias cabe com folga no desenho lento com rajada curta. Rolo de inox de R$ 124,51 vira lote de eletrodo de R$ 25,00. Caixa, controlador e atuador de R$ 234,75 viram isopor e termometro no minimo. Termo higrometro, balanca, fita de pH, regua, suporte e frascos de R$ 220,61 saem do obrigatorio, quase tudo ja existe em casa ou e opcional. Consumivel em pacote grande cai pela metade. Petri de quatro pacotes cai para dois.
+
+Links indice usados nesta auditoria, conferir antes de pagar: ADS1115 https://natalmakers.lojavirtualnuvem.com.br/produtos/conversor-analogico-digital-ads1115-16-bit-4-channel/ . ESP32 https://multirobotica.com.br/produto/placa-de-desenvolvimento-esp32-devkit-v1-type-c-30-pinos/ . microSD 32 GB https://m.magazineluiza.com.br/cartao-de-memoria-micro-sd-sandisk-com-adaptador-ultra-32gb-80mb-s/p/df57782ca9/in/ctdm/ . Tela aluminio https://www.madeiramadeira.com.br/busca/tela%20mosquiteiro%20de%20aluminio . TCA9548A indice R$ 20,70 em https://www.magazinevoce.com.br/magazinedicasdesucessol/modulo-multiplexador-tca9548a-i2c-1-a-8-canais/p/bagj7k0e53/cj/paaa/?seller_id=rmsrobotica , fora do minimo.
+
+O restante deste documento guarda o desenho completo de 24 canais como referencia de validacao forte, nao como lista de compra do piloto.
+
+
 ## Correcao de orcamento, leitura obrigatoria
 
 A recomendacao anterior de R$ 16.038,46 estava errada como recomendacao de compra. Esse numero somava laboratorio completo opcional, BOD, autoclave, microscopio, meios Merck, CO2 e duplicacoes. Ele nao e o total principal, nao e meta e nao deve ser comprado na primeira fase.
