@@ -43,12 +43,13 @@ pub struct ClassifiedSegment {
 
 // ─── Extração de features via STFT + Wavelet ────────────
 
-pub fn extract_features(signal_data: &[f64]) -> SignalFeatures {
-    extract_features_opts(signal_data, None)
-}
+pub fn extract_features(signal_data: &[f64]) -> SignalFeatures { extract_features_fs(signal_data, 1000.0) }
+pub fn extract_features_fs(signal_data: &[f64], sample_rate_hz: f64) -> SignalFeatures { extract_features_opts_fs(signal_data, None, sample_rate_hz) }
 
 #[allow(clippy::needless_range_loop)]
-pub fn extract_features_opts(signal_data: &[f64], wavelet_threshold: Option<f64>) -> SignalFeatures {
+pub fn extract_features_opts(signal_data: &[f64], wavelet_threshold: Option<f64>) -> SignalFeatures { extract_features_opts_fs(signal_data, wavelet_threshold, 1000.0) }
+#[allow(clippy::needless_range_loop)]
+pub fn extract_features_opts_fs(signal_data: &[f64], wavelet_threshold: Option<f64>, sample_rate_hz: f64) -> SignalFeatures {
     let sig_f32: Vec<f32> = signal_data.iter().map(|&x| x as f32).collect();
     let n = sig_f32.len();
     if n < 16 { return SignalFeatures::default(); }
@@ -61,6 +62,7 @@ pub fn extract_features_opts(signal_data: &[f64], wavelet_threshold: Option<f64>
         window_size,
         hop_length: (window_size / 4).max(1),
         n_fft: window_size.next_power_of_two().min(2048),
+        sample_rate_hz: if sample_rate_hz.is_finite() && sample_rate_hz>0.0 {sample_rate_hz} else {1000.0},
     };
 
     let (freqs, _times, spec) = signal::stft(&denoised, &config);
@@ -81,19 +83,12 @@ pub fn extract_features_opts(signal_data: &[f64], wavelet_threshold: Option<f64>
         }
     }
 
-    // Frequência dominante (centroide ponderado por energia)
+    // Frequencia dominante: pico de energia. Centroide: media ponderada.
     let total_energy: f64 = frame_energy.iter().sum();
-    let dominant_freq = if total_energy > 0.0 {
-        let mut weighted = 0.0;
-        for t in 0..n_frames {
-            for f in 0..n_freqs {
-                weighted += freqs[f] * spec[f][t].powi(2);
-            }
-        }
-        weighted / total_energy
-    } else {
-        0.0
-    };
+    let band_energy: Vec<f64> = (0..n_freqs).map(|f| (0..n_frames).map(|t| spec[f][t].powi(2)).sum()).collect();
+    let dom_f_idx = band_energy.iter().enumerate().max_by(|a,b| a.1.partial_cmp(b.1).unwrap()).map(|(i,_)| i).unwrap_or(0);
+    let dominant_freq = freqs.get(dom_f_idx).copied().unwrap_or(0.0);
+    let spectral_centroid = if total_energy>0.0 { band_energy.iter().zip(&freqs).map(|(e,f)| e*f).sum::<f64>()/total_energy } else {0.0};
 
     // Amplitude média e pico (do sinal denoised)
     let mean_amp = denoised.iter().map(|&x| x.abs() as f64).sum::<f64>() / n as f64;
@@ -102,11 +97,14 @@ pub fn extract_features_opts(signal_data: &[f64], wavelet_threshold: Option<f64>
     // Spike rate: picos > 3*std no sinal denoised
     let std_dev = (denoised.iter().map(|&x| (x as f64).powi(2)).sum::<f64>() / n as f64).sqrt();
     let spike_thresh = 3.0 * std_dev;
-    let spike_count = denoised.iter().filter(|&&x| (x as f64).abs() > spike_thresh).count();
-    let spike_rate = spike_count as f64;
+    let refractory = ((sample_rate_hz.max(1.0)*0.010).ceil() as usize).max(1);
+    let mut spike_count=0usize; let mut last: Option<usize>=None;
+    for (i,&x) in denoised.iter().enumerate() {
+        if (x as f64).abs() > spike_thresh && last.map(|j| i-j>=refractory).unwrap_or(true) { spike_count+=1; last=Some(i); }
+    }
+    let duration_s = n as f64 / sample_rate_hz.max(1.0);
+    let spike_rate = if duration_s>0.0 { spike_count as f64/duration_s } else {0.0};
 
-    // Centroide espectral
-    let spectral_centroid = dominant_freq;
 
     // Entropia espectral (distribuição de energia entre frequências)
     let spectral_entropy = {
@@ -138,17 +136,6 @@ pub fn extract_features_opts(signal_data: &[f64], wavelet_threshold: Option<f64>
     } else { 0.0 };
 
     // Coerência: razão entre energia na frequência dominante e total
-    let dom_f_idx = if n_freqs > 0 {
-        let mut best = 0;
-        if dominant_freq > 0.0 {
-            let mut min_dist = f64::MAX;
-            for f in 0..n_freqs {
-                let d = (freqs[f] - dominant_freq).abs();
-                if d < min_dist { min_dist = d; best = f; }
-            }
-        }
-        best
-    } else { 0 };
 
     let dom_energy: f64 = (0..n_frames).map(|t| spec[dom_f_idx][t].powi(2)).sum();
     let coherence = if total_energy > 0.0 { (dom_energy / total_energy).min(1.0) } else { 0.0 };
@@ -168,6 +155,9 @@ pub fn features_to_vec(f: &SignalFeatures) -> Vec<f64> {
         f.burst_index, f.coherence,
     ]
 }
+
+fn parse_finite(v:&str, campo:&str) -> anyhow::Result<f64> { let x:f64=v.trim().parse().map_err(|_| anyhow::anyhow!("CSV invalido em {campo}: {v}"))?; if !x.is_finite() { anyhow::bail!("CSV nao finito em {campo}: {v}"); } Ok(x) }
+fn validar_tempos(times:&[f64]) -> anyhow::Result<()> { for w in times.windows(2) { if w[1]<=w[0] { anyhow::bail!("CSV tempo nao monotonico"); } } Ok(()) }
 
 // ─── Carrega CSV e retorna segmentos com features ───────
 
@@ -192,8 +182,8 @@ pub fn load_csv(path: &Path) -> anyhow::Result<Vec<RawSegment>> {
         let rec = result?;
         let fields: Vec<&str> = rec.iter().collect();
         if fields.len() <= sig_idx.max(time_idx) { continue; }
-        let t: f64 = fields.get(time_idx).unwrap_or(&"0").parse().unwrap_or(0.0);
-        let s: f64 = fields.get(sig_idx).unwrap_or(&"0").parse().unwrap_or(0.0);
+        let t = parse_finite(fields.get(time_idx).ok_or_else(|| anyhow::anyhow!("CSV sem tempo"))?, "tempo")?;
+        let s = parse_finite(fields.get(sig_idx).ok_or_else(|| anyhow::anyhow!("CSV sem sinal"))?, "sinal")?;
         times.push(t);
         signal.push(s);
         if let Some(idx) = label_idx {
@@ -201,6 +191,7 @@ pub fn load_csv(path: &Path) -> anyhow::Result<Vec<RawSegment>> {
         }
     }
 
+    validar_tempos(&times)?;
     let has_labels = !labels.is_empty();
     let n = signal.len();
 
@@ -224,8 +215,7 @@ pub fn load_csv(path: &Path) -> anyhow::Result<Vec<RawSegment>> {
                     let w_end = w_start + SUB_WINDOW;
                     let seg_signal = chunk_signal[w_start..w_end].to_vec();
                     let features = extract_features(&seg_signal);
-                    let t0 = chunk_tstart + w_start as f64;
-                    let t1 = chunk_tstart + w_end as f64;
+                    let _ = chunk_tstart; let t0 = times[start+w_start]; let t1 = times[start+w_end-1];
                     segs.push(RawSegment {
                         start_idx: start + w_start,
                         end_idx: start + w_end,
@@ -287,8 +277,8 @@ pub fn load_csv_from_str(data: &str) -> anyhow::Result<Vec<RawSegment>> {
         let rec = result?;
         let fields: Vec<&str> = rec.iter().collect();
         if fields.len() <= sig_idx.max(time_idx) { continue; }
-        let t: f64 = fields.get(time_idx).unwrap_or(&"0").parse().unwrap_or(0.0);
-        let s: f64 = fields.get(sig_idx).unwrap_or(&"0").parse().unwrap_or(0.0);
+        let t = parse_finite(fields.get(time_idx).ok_or_else(|| anyhow::anyhow!("CSV sem tempo"))?, "tempo")?;
+        let s = parse_finite(fields.get(sig_idx).ok_or_else(|| anyhow::anyhow!("CSV sem sinal"))?, "sinal")?;
         times.push(t);
         signal.push(s);
         if let Some(idx) = label_idx {
@@ -296,6 +286,7 @@ pub fn load_csv_from_str(data: &str) -> anyhow::Result<Vec<RawSegment>> {
         }
     }
 
+    validar_tempos(&times)?;
     let has_labels = !labels.is_empty();
     let n = signal.len();
 
@@ -317,8 +308,7 @@ pub fn load_csv_from_str(data: &str) -> anyhow::Result<Vec<RawSegment>> {
                     let w_end = w_start + SUB_WINDOW;
                     let seg_signal = chunk_signal[w_start..w_end].to_vec();
                     let features = extract_features(&seg_signal);
-                    let t0 = chunk_tstart + w_start as f64;
-                    let t1 = chunk_tstart + w_end as f64;
+                    let _ = chunk_tstart; let t0 = times[start+w_start]; let t1 = times[start+w_end-1];
                     segs.push(RawSegment {
                         start_idx: start + w_start,
                         end_idx: start + w_end,
@@ -377,12 +367,13 @@ pub fn load_experiment(dir: &Path) -> anyhow::Result<Vec<RawSegment>> {
     let mut signal = Vec::new();
     for result in rdr.records() {
         let rec = result?;
-        let t: f64 = rec.get(0).unwrap_or("0").parse().unwrap_or(0.0);
-        let s: f64 = rec.get(1).unwrap_or("0").parse().unwrap_or(0.0);
+        let t = parse_finite(rec.get(0).ok_or_else(|| anyhow::anyhow!("CSV sem tempo"))?, "tempo")?;
+        let s = parse_finite(rec.get(1).ok_or_else(|| anyhow::anyhow!("CSV sem sinal"))?, "sinal")?;
         times.push(t);
         signal.push(s);
     }
 
+    validar_tempos(&times)?;
     // Lê labels.csv
     let mut rdr = csv::ReaderBuilder::new().has_headers(true).from_path(&labels_path)?;
     let mut segs = Vec::new();
@@ -392,8 +383,8 @@ pub fn load_experiment(dir: &Path) -> anyhow::Result<Vec<RawSegment>> {
 
     for result in rdr.records() {
         let rec = result?;
-        let t_start: f64 = rec.get(0).unwrap_or("0").parse().unwrap_or(0.0);
-        let t_end: f64 = rec.get(1).unwrap_or("0").parse().unwrap_or(0.0);
+        let t_start = parse_finite(rec.get(0).ok_or_else(|| anyhow::anyhow!("labels sem inicio"))?, "inicio")?;
+        let t_end = parse_finite(rec.get(1).ok_or_else(|| anyhow::anyhow!("labels sem fim"))?, "fim")?;
         let classe = rec.get(2).unwrap_or("").to_string();
         let imagem = rec.get(3).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
 
