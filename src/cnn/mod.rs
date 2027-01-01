@@ -28,12 +28,13 @@ impl RcCnnReadout {
         Ok(Self { conv1, conv2, dropout, fc, varmap, n_classes, grid, conv2_ch, after })
     }
 
-    pub fn forward(&self, input: &Tensor) -> anyhow::Result<Tensor> {
+    pub fn forward(&self, input: &Tensor) -> anyhow::Result<Tensor> { self.forward_mode(input,false) }
+    pub fn forward_mode(&self, input: &Tensor, training: bool) -> anyhow::Result<Tensor> {
         let x = self.conv1.forward(input)?;
         let x = x.relu()?;
         let x = self.conv2.forward(&x)?;
         let x = x.relu()?;
-        let x = if let Some(ref d) = self.dropout { d.forward(&x, true)? } else { x };
+        let x = if let Some(ref d) = self.dropout { d.forward(&x, training)? } else { x };
         let x = x.reshape(&[1, self.conv2_ch * self.after * self.after])?;
         let x = self.fc.forward(&x)?;
         Ok(x)
@@ -49,7 +50,7 @@ impl RcCnnReadout {
             let mut total_loss = 0.0f32;
 
             for i in 0..n {
-                let logits = self.forward(&states[i])?;
+                let logits = self.forward_mode(&states[i], true)?;
                 let target = Tensor::new(&[targets[i]], states[i].device())?;
                 let loss_val = loss::cross_entropy(&logits, &target)?;
 
