@@ -1,9 +1,9 @@
 use candle_core::{Device, Tensor};
 use crate::rc::Reservoir;
 use crate::cnn::RcCnnReadout;
-use crate::classify::{RawSegment, ClassifiedSegment, features_to_vec, extract_features_opts, extract_features};
-use crate::interpret::{ImageFeatures, generate_report};
-use crate::learn::{RidgeClassifier, RandomForest};
+use crate::classify::{RawSegment, ClassifiedSegment, features_to_vec, extract_features_opts};
+use crate::interpret::generate_report;
+use crate::learn::{RidgeClassifier, RandomForest, SvmClassifier};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum PipelineMode {
@@ -11,6 +11,7 @@ pub enum PipelineMode {
     Reservoir,
     Cnn,
     RandomForest,
+    Svm,
 }
 
 pub struct Pipeline {
@@ -23,6 +24,9 @@ pub struct Pipeline {
     pub ridge_lambda: f64,
     pub classifier: RidgeClassifier,
     pub rf: RandomForest,
+    pub svm: SvmClassifier,
+    pub svm_cost: f64,
+    pub svm_gamma: f64,
     pub cnn: Option<RcCnnReadout>,
     pub cnn_lr: f64,
     pub cnn_epochs: usize,
@@ -54,6 +58,9 @@ impl Pipeline {
             ridge_lambda: 1e-3,
             classifier: RidgeClassifier::new(1e-3),
             rf: RandomForest::new(50, 6),
+            svm: SvmClassifier::new(1.0, 0.1),
+            svm_cost: 1.0,
+            svm_gamma: 0.1,
             cnn: None,
             cnn_lr: 0.001,
             cnn_epochs: 50,
@@ -95,6 +102,7 @@ impl Pipeline {
         p
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn cnn(n_reservoir: usize, spectral_radius: f64, leak_rate: f64, lr: f64, epochs: usize,
                conv1_ch: usize, conv2_ch: usize, kernel: usize) -> Self {
         let device = Device::Cpu;
@@ -133,21 +141,28 @@ impl Pipeline {
         p
     }
 
+    pub fn svm(cost: f64, gamma: f64) -> Self {
+        let mut p = Self::base(PipelineMode::Svm);
+        p.svm_cost = cost.max(1e-6);
+        p.svm_gamma = gamma.max(1e-9);
+        p.svm = SvmClassifier::new(p.svm_cost, p.svm_gamma);
+        p
+    }
+
     pub fn extract_features(&self, signal: &[f64]) -> Vec<f64> {
         let thr = if self.wavelet_threshold > 0.01 { Some(self.wavelet_threshold) } else { None };
         match self.mode {
-            PipelineMode::Classical | PipelineMode::RandomForest => {
+            PipelineMode::Classical | PipelineMode::RandomForest | PipelineMode::Svm => {
                 let sf = extract_features_opts(signal, thr);
                 features_to_vec(&sf)
             }
             PipelineMode::Reservoir | PipelineMode::Cnn => {
                 let sf = extract_features_opts(signal, thr);
                 let mut feat = features_to_vec(&sf);
-                if let Some(ref res) = self.reservoir {
-                    if let Ok(state) = self.run_reservoir(signal, res) {
+                if let Some(ref res) = self.reservoir
+                    && let Ok(state) = self.run_reservoir(signal, res) {
                         feat.extend(state);
                     }
-                }
                 feat
             }
         }
@@ -167,7 +182,7 @@ impl Pipeline {
         if states.is_empty() { return Ok(vec![0.0; self.n_reservoir]); }
 
         let final_state = states.last().unwrap();
-        let data: Vec<f32> = final_state.to_vec1()?;
+        let data: Vec<f32> = final_state.flatten_all()?.to_vec1()?;
         Ok(data.iter().map(|&x| x as f64).collect())
     }
 
@@ -197,6 +212,16 @@ impl Pipeline {
                 self.classes = self.rf.classes.clone();
                 self.trained = true;
             }
+            PipelineMode::Svm => {
+                let feats: Vec<Vec<f64>> = labeled.iter()
+                    .map(|s| self.extract_features(&s.signal)).collect();
+                let labels: Vec<String> = labeled.iter()
+                    .map(|s| s.ground_truth.clone()).collect();
+                self.svm = SvmClassifier::new(self.svm_cost, self.svm_gamma);
+                self.svm.fit(&feats, &labels);
+                self.classes = self.svm.classes.clone();
+                self.trained = self.svm.trained;
+            }
             PipelineMode::Cnn => {
                 // classifier do fallback e CNN usam o mesmo vetor (features + reservoir),
                 // igual ao predict().
@@ -220,14 +245,13 @@ impl Pipeline {
                             let mut targets = Vec::new();
                             for seg in labeled.iter() {
                                 if self.cancelled { return; }
-                                if let Ok(state) = self.run_reservoir(&seg.signal, res) {
-                                    if let Ok(t) = Self::state_to_cnn_input(&state, grid, &self.device) {
+                                if let Ok(state) = self.run_reservoir(&seg.signal, res)
+                                    && let Ok(t) = Self::state_to_cnn_input(&state, grid, &self.device) {
                                         states.push(t);
                                         let label_idx = self.classes.iter()
                                             .position(|c| c == &seg.ground_truth).unwrap_or(0);
                                         targets.push(label_idx as u32);
                                     }
-                                }
                             }
                             if !states.is_empty() {
                                 match cnn.train(&states, &targets, self.cnn_epochs, self.cnn_lr) {
@@ -249,22 +273,17 @@ impl Pipeline {
     pub fn predict(&self, signal: &[f64]) -> (String, f64) {
         match self.mode {
             PipelineMode::Cnn => {
-                if let Some(ref cnn) = self.cnn {
-                    if let Some(ref res) = self.reservoir {
-                        if let Ok(state) = self.run_reservoir(signal, res) {
+                if let Some(ref cnn) = self.cnn
+                    && let Some(ref res) = self.reservoir
+                        && let Ok(state) = self.run_reservoir(signal, res) {
                             let grid = (self.n_reservoir as f64).sqrt().ceil() as usize;
-                            if let Ok(input) = Self::state_to_cnn_input(&state, grid, &self.device) {
-                                if let Ok(logits) = cnn.forward(&input) {
-                                    if let Ok(pred) = cnn.predict(logits) {
-                                        if pred < self.classes.len() {
+                            if let Ok(input) = Self::state_to_cnn_input(&state, grid, &self.device)
+                                && let Ok(logits) = cnn.forward(&input)
+                                    && let Ok(pred) = cnn.predict(logits)
+                                        && pred < self.classes.len() {
                                             return (self.classes[pred].clone(), 0.8);
                                         }
-                                    }
-                                }
-                            }
                         }
-                    }
-                }
                 let feat = self.extract_features(signal);
                 self.classifier.predict(&feat)
             }
@@ -275,6 +294,10 @@ impl Pipeline {
             PipelineMode::RandomForest => {
                 let feat = self.extract_features(signal);
                 self.rf.predict(&feat)
+            }
+            PipelineMode::Svm => {
+                let feat = self.extract_features(signal);
+                self.svm.predict(&feat)
             }
         }
     }
@@ -296,7 +319,7 @@ impl Pipeline {
     pub fn classify(&self, segments: &[RawSegment]) -> Vec<ClassifiedSegment> {
         segments.iter().map(|seg| {
             let (pred, conf) = self.predict(&seg.signal);
-            let feat_signal = extract_features(&seg.signal);
+            let feat_signal = seg.features.clone(); debug_assert!(seg.end_idx >= seg.start_idx);
             let gt = if seg.ground_truth.is_empty() { &pred } else { &seg.ground_truth };
             ClassifiedSegment {
                 time_start: seg.time_start,
@@ -305,7 +328,9 @@ impl Pipeline {
                 confidence: conf,
                 ground_truth: seg.ground_truth.clone(),
                 correct: pred == *gt,
-                report: generate_report(&feat_signal, &ImageFeatures::default(), &pred, conf),
+                report: generate_report(&feat_signal, &seg.image_path.as_deref()
+                    .and_then(|path| crate::interpret::image_features_from_png(std::path::Path::new(path)).ok())
+                    .unwrap_or_default(), &pred, conf),
             }
         }).collect()
     }
@@ -322,6 +347,7 @@ impl Pipeline {
             PipelineMode::Reservoir => format!("Reservoir (ESN {} λ={:.0e})", self.n_reservoir, self.ridge_lambda),
             PipelineMode::Cnn => format!("CNN (ESN {} → {}:{} k{})", self.n_reservoir, self.conv1_channels, self.conv2_channels, self.kernel_size),
             PipelineMode::RandomForest => format!("RF ({} trees)", self.rf.n_estimators),
+            PipelineMode::Svm => format!("SVM RBF (C={} gamma={} vetores={})", self.svm_cost, self.svm_gamma, self.svm.support_vector_count()),
         }
     }
 
@@ -331,7 +357,7 @@ impl Pipeline {
         if labeled.len() < n_folds + 1 { return Vec::new(); }
 
         // Sort by time
-        let mut sorted: Vec<&RawSegment> = labeled.iter().copied().collect();
+        let mut sorted: Vec<&RawSegment> = labeled.to_vec();
         sorted.sort_by(|a, b| a.time_start.partial_cmp(&b.time_start).unwrap());
 
         let fold_size = sorted.len() / n_folds;
@@ -360,5 +386,45 @@ impl Pipeline {
         }
 
         accs
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::interpret::SignalFeatures;
+    fn synthetic_segments() -> Vec<RawSegment> {
+        let classes = [("Vegetativo",5.0,18.0),("EstresseHidrico",30.0,8.0),("Senescencia",2.0,4.0)];
+        let mut out = Vec::new();
+        for rep in 0..4 {
+            for (label,freq,amp) in classes {
+                let signal: Vec<f64> = (0..4000).map(|i| {
+                    amp*(2.0*std::f64::consts::PI*freq*i as f64/1000.0 + rep as f64*0.3).sin()
+                }).collect();
+                out.push(RawSegment { start_idx:0,end_idx:4000,time_start:0.0,time_end:4000.0,
+                    features: SignalFeatures::default(), signal, ground_truth: label.into(), image_path: None });
+            }
+        }
+        out
+    }
+    #[test] fn todos_os_modos_treinam_sintetico() {
+        let segs = synthetic_segments();
+        let mut pipes = vec![
+            Pipeline::classical(1e-3),
+            Pipeline::reservoir(36,0.9,0.3,1e-3),
+            Pipeline::random_forest(20,5),
+            Pipeline::svm(10.0,0.05),
+        ];
+        for pipe in &mut pipes {
+            pipe.train(&segs);
+            assert!(pipe.trained, "{}", pipe.summary());
+            let classified = pipe.classify(&segs);
+            assert_eq!(classified.len(), segs.len());
+            assert!(pipe.accuracy(&classified) >= 0.5, "{} acc {}", pipe.summary(), pipe.accuracy(&classified));
+        }
+        let mut cnn = Pipeline::cnn(36,0.9,0.3,0.01,2,4,8,3);
+        cnn.train(&segs);
+        assert!(cnn.trained, "CNN nao treinou");
+        assert_eq!(cnn.classify(&segs[..1]).len(), 1);
     }
 }

@@ -22,16 +22,6 @@ const DB4_HI_D: [f64; 8] = [
     -0.02798376941698385, 0.18703481171888114, 0.030841381835986965,
     -0.032883011666982945, -0.010597401784997278,
 ];
-const DB4_LO_R: [f64; 8] = [
-    0.23037781330885523, 0.7148465705525415, 0.6308807679295904,
-    -0.02798376941698385, -0.18703481171888114, 0.030841381835986965,
-    0.032883011666982945, -0.010597401784997278,
-];
-const DB4_HI_R: [f64; 8] = [
-    -0.010597401784997278, -0.032883011666982945, 0.030841381835986965,
-    0.18703481171888114, -0.02798376941698385, -0.6308807679295904,
-    0.7148465705525415, -0.23037781330885523,
-];
 
 // ─── STFT ───────────────────────────────────────────────
 
@@ -102,58 +92,37 @@ pub fn stft(signal: &[f32], config: &StftConfig) -> (Vec<f64>, Vec<f64>, Vec<Vec
 
 // ─── Wavelet Denoising ─────────────────────────────────
 
-/// Aplica convolução 1D com padding
-fn convolve(signal: &[f64], filter: &[f64]) -> Vec<f64> {
-    let n = signal.len();
-    let m = filter.len();
-    let mut result = vec![0.0; n + m - 1];
-    for i in 0..n {
-        for j in 0..m {
-            result[i + j] += signal[i] * filter[j];
+/// DWT de um nível, periodizada. Comprimento ímpar ganha um zero
+/// no fim e a reconstrução é truncada pelo chamador.
+/// Filtros db4 ortonormais: inversa é a transposta da análise.
+pub fn dwt_one_level(signal: &[f64]) -> (Vec<f64>, Vec<f64>) {
+    let n = if signal.len().is_multiple_of(2) { signal.len() } else { signal.len() + 1 };
+    if n == 0 { return (Vec::new(), Vec::new()); }
+    let x = |i: usize| if i < signal.len() { signal[i] } else { 0.0 };
+    let half = n / 2;
+    let mut approx = vec![0.0; half];
+    let mut detail = vec![0.0; half];
+    for k in 0..half {
+        for j in 0..8 {
+            let v = x((2*k + j) % n);
+            approx[k] += DB4_LO_D[j] * v;
+            detail[k] += DB4_HI_D[j] * v;
         }
     }
-    result
-}
-
-/// Downsample por 2
-fn downsample(signal: &[f64]) -> Vec<f64> {
-    signal.iter().step_by(2).copied().collect()
-}
-
-/// Upsample (insere zero entre amostras)
-fn upsample(signal: &[f64]) -> Vec<f64> {
-    let n = signal.len();
-    let mut result = vec![0.0; n * 2];
-    for i in 0..n {
-        result[i * 2] = signal[i];
-    }
-    result
-}
-
-/// DWT de um nível: retorna (aproximação, detalhe)
-fn dwt_one_level(signal: &[f64]) -> (Vec<f64>, Vec<f64>) {
-    let lo = convolve(signal, &DB4_LO_D);
-    let hi = convolve(signal, &DB4_HI_D);
-    let approx = downsample(&lo);
-    let detail = downsample(&hi);
     (approx, detail)
 }
 
-/// IDWT de um nível: reconstrói a partir de (aproximação, detalhe)
-fn idwt_one_level(approx: &[f64], detail: &[f64]) -> Vec<f64> {
-    let up_a = upsample(approx);
-    let up_d = upsample(detail);
-    let rec_a = convolve(&up_a, &DB4_LO_R);
-    let rec_d = convolve(&up_d, &DB4_HI_R);
-
-    // Soma e trunca ao tamanho esperado (2 * len(approx))
-    let expected = approx.len() * 2;
-    let mut result = vec![0.0; expected];
-    for i in 0..expected {
-        let mut v = 0.0;
-        if i < rec_a.len() { v += rec_a[i]; }
-        if i < rec_d.len() { v += rec_d[i]; }
-        result[i] = v;
+/// IDWT de um nível, transposta exata da DWT periodizada.
+pub fn idwt_one_level(approx: &[f64], detail: &[f64]) -> Vec<f64> {
+    let half = approx.len().max(detail.len());
+    let n = half * 2;
+    let mut result = vec![0.0; n];
+    for k in 0..half {
+        let a = approx.get(k).copied().unwrap_or(0.0);
+        let d = detail.get(k).copied().unwrap_or(0.0);
+        for j in 0..8 {
+            result[(2*k + j) % n] += DB4_LO_D[j] * a + DB4_HI_D[j] * d;
+        }
     }
     result
 }
@@ -225,4 +194,37 @@ pub fn wavelet_denoise(signal: &[f32], threshold: Option<f64>, level: usize) -> 
     // Trunca ao tamanho original
     result.truncate(n);
     result.iter().map(|&x| x as f32).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn wavelet_db4_reconstroi() {
+        let x: Vec<f64> = (0..256).map(|i| (i as f64*0.11).sin()*10.0 + (i%17) as f64*0.1).collect();
+        let (a,d) = dwt_one_level(&x);
+        let y = idwt_one_level(&a,&d);
+        let err = x.iter().zip(&y).map(|(a,b)| (a-b).abs()).fold(0.0,f64::max);
+        assert!(err < 1e-9, "erro reconstrucao db4 {err:e}");
+        // Multinível sem threshold deve ficar perto do original.
+        let xf: Vec<f32> = x.iter().map(|&v| v as f32).collect();
+        let den = wavelet_denoise(&xf, Some(0.0), 4);
+        let err2 = xf.iter().zip(&den).map(|(a,b)| (a-b).abs()).fold(0.0f32,f32::max);
+        assert!(err2 < 1e-3, "erro multinivel {err2:e}");
+    }
+    #[test] fn spectrogram_snapshot_estatistico() {
+        // Snapshot estatístico, não pixel frágil: seno puro concentra
+        // energia perto do bin esperado e repete bit a bit.
+        let signal: Vec<f32> = (0..1024).map(|i| (2.0*std::f32::consts::PI*16.0*i as f32/256.0).sin()).collect();
+        let cfg = StftConfig { window_size: 256, hop_length: 128, n_fft: 256 };
+        let (freqs, times, spec) = stft(&signal, &cfg);
+        assert_eq!(freqs.len(), 129);
+        assert_eq!(times.len(), 7);
+        let band: Vec<f64> = spec.iter().map(|row| row.iter().map(|v| v*v).sum()).collect();
+        let peak = band.iter().enumerate().max_by(|a,b| a.1.partial_cmp(b.1).unwrap()).map(|(i,_)| i).unwrap();
+        assert!((14..=18).contains(&peak), "pico bin {peak}");
+        let (_,_,spec2) = stft(&signal, &cfg);
+        assert_eq!(spec, spec2);
+        let total: f64 = band.iter().sum();
+        assert!(total > 0.0 && total.is_finite());
+    }
 }

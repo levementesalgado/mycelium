@@ -42,7 +42,7 @@ impl Reservoir {
         let mut states = Vec::new();
         let n = self.weights.dims()[0];
         let device = inputs[0].device();
-        let mut state = Tensor::zeros(&[n], candle_core::DType::F32, device)?;
+        let mut state = Tensor::zeros(&[n, 1], candle_core::DType::F32, device)?;
         for inp in inputs {
             state = self.step(&state, inp)?;
             states.push(state.clone());

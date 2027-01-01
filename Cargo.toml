@@ -10,8 +10,6 @@ edition = "2024"
 candle-core = "0.8"    # pyon~ a chama do ML não se apagou, só trocou de linguagem
 candle-nn  = "0.8"     # CNN? mais como "Conexões Neuronais Nya~!"
 anyhow     = "1"        # qualquer erro vira piada, como Elfen Lied sem aviso
-eframe    = "0.34"      # GUI: a interface que o Lelouch usaria pra
-                          # manipular o mundo — se tivesse um mouse
 rand      = "0.9"       # aleatoriedade. O Geass das interfaces —
                           # você nunca sabe o que vai acontecer
 csv       = "1.3"       # CSV parser. O arquivo que o Kirito insiste
@@ -22,3 +20,18 @@ rustfft   = "6.4"       # FFT pra STFT — "O domínio da frequência
 reqwest  = { version = "0.12", features = ["blocking", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[features]
+default = []
+serial = ["dep:serialport"]
+hdf5-log = ["dep:hdf5"]
+cuda = ["candle-core/cuda", "candle-nn/cuda"]
+
+[dependencies.serialport]
+version = "4"
+optional = true
+default-features = false
+
+[dependencies.hdf5]
+version = "0.8"
+optional = true
