@@ -46,9 +46,9 @@ pub struct ClassifiedSegment {
 pub fn extract_features(signal_data: &[f64]) -> SignalFeatures { extract_features_fs(signal_data, 1000.0) }
 pub fn extract_features_fs(signal_data: &[f64], sample_rate_hz: f64) -> SignalFeatures { extract_features_opts_fs(signal_data, None, sample_rate_hz) }
 
-#[allow(clippy::needless_range_loop)]
+#[allow(dead_code, clippy::needless_range_loop)]
 pub fn extract_features_opts(signal_data: &[f64], wavelet_threshold: Option<f64>) -> SignalFeatures { extract_features_opts_fs(signal_data, wavelet_threshold, 1000.0) }
-#[allow(clippy::needless_range_loop)]
+#[allow(dead_code, clippy::needless_range_loop)]
 pub fn extract_features_opts_fs(signal_data: &[f64], wavelet_threshold: Option<f64>, sample_rate_hz: f64) -> SignalFeatures {
     let sig_f32: Vec<f32> = signal_data.iter().map(|&x| x as f32).collect();
     let n = sig_f32.len();

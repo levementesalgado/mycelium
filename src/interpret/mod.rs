@@ -43,8 +43,8 @@ pub struct ImageFeatures {
 impl Default for ImageFeatures {
     fn default() -> Self {
         Self {
-            mycelium_density: 0.65, hyphal_width: 3.2, branching_frequency: 12.0,
-            color_variance: 0.3,
+            mycelium_density: 0.0, hyphal_width: 0.0, branching_frequency: 0.0,
+            color_variance: 0.0,
         }
     }
 }

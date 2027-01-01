@@ -114,6 +114,7 @@ public class MyceliumSwing {
         tabs.addTab("Treino e resultados", buildTrainTab());
         tabs.addTab("Imagem do fungo", buildImageTab());
         tabs.addTab("Aquisicao e IoT", buildAcquisitionTab());
+        tabs.addTab("Serie longa e microns", buildLongTab());
         tabs.addTab("Benchmark e memoria", buildBenchTab());
         JPanel left = buildControls();
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, tabs);
@@ -277,6 +278,28 @@ public class MyceliumSwing {
         controls.add(new JLabel("Topico")); controls.add(topic);
         controls.add(new JLabel("Payload")); controls.add(payload); controls.add(mqtt);
         p.add(controls, BorderLayout.SOUTH);
+        return p;
+    }
+    JPanel buildLongTab() {
+        JPanel p = new JPanel(new BorderLayout(8, 8));
+        p.setBackground(BG);
+        JTextArea text = new JTextArea(
+            "Serie longa multicanal, minutos a horas e dias.\n\n" +
+            "Change point: segmentacao binaria com penalidade BIC robusta.\n" +
+            "Evento: residuo contra mediana movel, limiar MAD, duracao e area em uV s.\n" +
+            "Lead-lag: correlacao cruzada das diferencas entre canais. Atraso nao prova comunicacao.\n" +
+            "Metrologia: LSB do ADC referido a entrada, ruido de quantizacao e ganho para alvo em uV.\n\n" +
+            "Micron nao vira voltagem sem calibracao geometrica. Crescimento de ponta, distancia ao eletrodo, impedancia, umidade e salinidade entram como metadados e controles.\n" +
+            "Comando: mycelium-net analyze-long --csv serie.csv --max-lag-s 3600 --adc-bits 16 --gain 1000");
+        text.setEditable(false); text.setLineWrap(true); text.setWrapStyleWord(true);
+        text.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+        p.add(titled(new JScrollPane(text), "Mudanca, evento, atraso e metrologia"), BorderLayout.CENTER);
+        JPanel cards = new JPanel(new GridLayout(1, 4, 6, 0)); cards.setBackground(BG);
+        cards.add(modeCard("Escala", "minutos a dias", "nao so 4 s"));
+        cards.add(modeCard("Canais", "diferencial", "geometria registrada"));
+        cards.add(modeCard("Validacao", "bloco e semana fora", "sem vazamento"));
+        cards.add(modeCard("Causalidade", "cautelosa", "controle abiotico"));
+        p.add(cards, BorderLayout.NORTH);
         return p;
     }
     JPanel buildBenchTab() {

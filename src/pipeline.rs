@@ -1,7 +1,7 @@
 use candle_core::{Device, Tensor};
 use crate::rc::Reservoir;
 use crate::cnn::RcCnnReadout;
-use crate::classify::{RawSegment, ClassifiedSegment, features_to_vec, extract_features_opts};
+use crate::classify::{RawSegment, ClassifiedSegment, features_to_vec, extract_features_opts_fs};
 use crate::interpret::generate_report;
 use crate::learn::{RidgeClassifier, RandomForest, SvmClassifier};
 
@@ -34,6 +34,7 @@ pub struct Pipeline {
     pub conv2_channels: usize,
     pub kernel_size: usize,
     pub wavelet_threshold: f64,
+    pub sample_rate_hz: f64,
     pub cnn_dropout: f64,
     pub cancelled: bool,
     pub classes: Vec<String>,
@@ -68,6 +69,7 @@ impl Pipeline {
             conv2_channels: 64,
             kernel_size: 3,
             wavelet_threshold: 0.5,
+            sample_rate_hz: 1000.0,
             cnn_dropout: 0.0,
             cancelled: false,
             classes: Vec::new(),
@@ -153,16 +155,16 @@ impl Pipeline {
         let thr = if self.wavelet_threshold > 0.01 { Some(self.wavelet_threshold) } else { None };
         match self.mode {
             PipelineMode::Classical | PipelineMode::RandomForest | PipelineMode::Svm => {
-                let sf = extract_features_opts(signal, thr);
+                let sf = extract_features_opts_fs(signal, thr, self.sample_rate_hz);
                 features_to_vec(&sf)
             }
             PipelineMode::Reservoir | PipelineMode::Cnn => {
-                let sf = extract_features_opts(signal, thr);
+                let sf = extract_features_opts_fs(signal, thr, self.sample_rate_hz);
                 let mut feat = features_to_vec(&sf);
-                if let Some(ref res) = self.reservoir
-                    && let Ok(state) = self.run_reservoir(signal, res) {
-                        feat.extend(state);
-                    }
+                if let Some(ref res) = self.reservoir {
+                    if let Ok(state) = self.run_reservoir_pooled(signal, res) { feat.extend(state); }
+                    else { feat.extend(vec![0.0; self.n_reservoir * 2]); }
+                }
                 feat
             }
         }
@@ -172,9 +174,14 @@ impl Pipeline {
         let n = signal.len();
         if n < 2 { return Ok(vec![0.0; self.n_reservoir]); }
 
+        let mut sorted = signal.to_vec(); sorted.sort_by(|a,b| a.partial_cmp(b).unwrap());
+        let med = sorted[n/2];
+        let mut dev: Vec<f64> = signal.iter().map(|v| (v-med).abs()).collect(); dev.sort_by(|a,b| a.partial_cmp(b).unwrap());
+        let scale = (1.4826 * dev[n/2]).max(1.0);
         let mut inputs = Vec::with_capacity(n);
         for &s in signal {
-            let t = Tensor::new(&[s as f32], &self.device)?.reshape(&[1, 1])?;
+            let v = ((s - med) / scale).clamp(-5.0, 5.0) * 0.2;
+            let t = Tensor::new(&[v as f32], &self.device)?.reshape(&[1, 1])?;
             inputs.push(t);
         }
 
@@ -186,8 +193,36 @@ impl Pipeline {
         Ok(data.iter().map(|&x| x as f64).collect())
     }
 
+    fn run_reservoir_pooled(&self, signal: &[f64], reservoir: &Reservoir) -> anyhow::Result<Vec<f64>> {
+        let n = signal.len();
+        if n < 2 { return Ok(vec![0.0; self.n_reservoir * 2]); }
+        let mut sorted = signal.to_vec(); sorted.sort_by(|a,b| a.partial_cmp(b).unwrap());
+        let med = sorted[n/2];
+        let mut dev: Vec<f64> = signal.iter().map(|v| (v-med).abs()).collect(); dev.sort_by(|a,b| a.partial_cmp(b).unwrap());
+        let scale = (1.4826 * dev[n/2]).max(1.0);
+        let mut inputs = Vec::with_capacity(n);
+        for &v in signal {
+            let x = ((v - med) / scale).clamp(-5.0, 5.0) * 0.2;
+            inputs.push(Tensor::new(&[x as f32], &self.device)?.reshape(&[1, 1])?);
+        }
+        let states = reservoir.run(&inputs)?;
+        let mut mean = vec![0.0; self.n_reservoir];
+        for st in &states {
+            let data: Vec<f32> = st.flatten_all()?.to_vec1()?;
+            for (m, v) in mean.iter_mut().zip(&data) { *m += *v as f64; }
+        }
+        if !states.is_empty() { for m in &mut mean { *m /= states.len() as f64; } }
+        let final_state: Vec<f32> = states.last().unwrap().flatten_all()?.to_vec1()?;
+        let mut out: Vec<f64> = final_state.iter().map(|v| *v as f64).collect();
+        out.extend(mean);
+        Ok(out)
+    }
+
     pub fn train(&mut self, segments: &[RawSegment]) {
         self.cancelled = false;
+        self.trained = false;
+        self.classes.clear();
+        self.cnn = None;
         let labeled: Vec<_> = segments.iter()
             .filter(|s| !s.ground_truth.is_empty()).collect();
 
