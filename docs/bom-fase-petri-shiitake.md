@@ -1,5 +1,70 @@
 # BOM primeira fase, shiitake em Petri, 12 placas, 15 dias
 
+## Esquema pesquisa brasileira, gambiarra responsavel, 2027-01-01
+
+Pedido de Mateus: placa mais barata, eletrodo na gambiarra, Petri ja tem na faculdade. Entao Petri sai da compra, custo zero, emprestada da faculdade com permissao e devolucao limpa ou descarte combinado. Nada de laboratorio completo, nada de tecido Faraday importado, nada de pack 18650 montado, nada de rolo de inox. Bateria e 12 V de chumbo selada, daquelas de nobreak e alarme, que qualquer loja de eletronica ou material eletrico de Capao Bonito tem ou encomenda.
+
+Desenho que a conta paga: 1 gaiola caseira de tela de aluminio, 12 placas de Petri da faculdade, 1 par diferencial por placa no minimo, 12 canais, 6 modulos ADS1115, 1 ESP32, bateria 12 V com buck, cartao microSD, coleta de 15 dias a 1 Hz com rajada curta. Segundo par por placa entra no recomendado, nao no minimo.
+
+### Minimo gambiarra responsavel
+
+Preco de indice de busca nao e pagina conferida nem estoque garantido. Conferir na pagina e somar frete antes de pagar. Provisao esta marcada como provisao.
+
+| Item | Qtd | Preco usado | Fonte em 2027-01-01 | Subtotal |
+|---|---:|---:|---|---:|
+| Placa de Petri 90 mm | 12 mais controles | R$ 0,00 | Faculdade, dito por Mateus. Pedir a mais para controle sem fungo e morto | R$ 0,00 |
+| ADS1115 modulo, a placa mais barata que serve | 6 | R$ 20,75 | Indice Mercado Livre. Kit com 10 por R$ 185,15 no indice so vale se for para o segundo par | R$ 124,50 |
+| ESP32 DevKit V1 30 pinos | 1 | R$ 46,90 | Indice Multi Robotica, em estoque no indice | R$ 46,90 |
+| Modulo microSD SPI | 1 | R$ 19,00 | Indice Magazine Luiza marketplace, da auditoria anterior | R$ 19,00 |
+| microSD 32 GB | 1 | R$ 75,00 | Indice Magazine Luiza, conferir originalidade. Cartao velho de celular testado zera a linha | R$ 75,00 |
+| Bateria 12 V 7 Ah chumbo selada VRLA | 1 | R$ 93,92 | Indice KaBuM, Elgin. Obramax indice R$ 99,90. Usada de nobreak so com teste de capacidade e tensao sob carga | R$ 93,92 |
+| Buck LM2596 ajustavel | 1 | R$ 16,74 | Indice Magazine Luiza. Ajustar para 5 V e medir antes de ligar no ESP32 | R$ 16,74 |
+| Fusivel, porta fusivel e fio de bateria | 1 lote | Provisao R$ 10,00 | Provisao loja de eletronica. Fusivel perto do terminal positivo, sem excecao | R$ 10,00 |
+| Tela de aluminio mosquiteiro 50 cm por 1 m | 2 | R$ 29,99 | Indice Mercado Livre. Tela de fibra de vidro com PVC nao serve, tem que ser metal e conduzir | R$ 59,98 |
+| Moldura da gaiola, madeira ou PVC reaproveitado, parafuso e abracadeira | 1 lote | Provisao R$ 15,00 | Provisao. Caixa de papelao revestida serve para piloto se a tela fechar continua | R$ 15,00 |
+| Cabo de rede reaproveitado, par trancado | 15 m | R$ 0,00 | Sucata de instalacao. Um par por placa, malha nao existe, entao par trancado curto dentro da gaiola | R$ 0,00 |
+| Jumpers e conectores | 1 lote | Provisao R$ 20,00 | Provisao. Soldar o que for fixo, jumper so onde troca | R$ 20,00 |
+| Eletrodo gambiarra, grafite de lapiseira 0,5 mm e fio inox ou cobre estanhado de sucata | 1 lote | R$ 5,99 mais provisao R$ 9,01 | Grafite kit 2 tubos indice Magazine Luiza R$ 5,99. Cobre nu no agar oxida e vira variavel, usar grafite no contato e cobre so fora do meio | R$ 15,00 |
+| Agar agar culinario 100 g | 1 | R$ 10,99 | Indice Saude a Granel, R$ 10,99 por 100 g. Loja de produto natural ou mercado municipal | R$ 10,99 |
+| Batata, dextrose ou acucar e agua destilada para PDA caseiro | 1 lote | Provisao R$ 10,00 | Provisao mercado. Receita registrada, mesmo lote para todas as placas | R$ 10,00 |
+| Spawn de shiitake 2 kg | 1 | R$ 30,00 | Postagem Reino Ecofungi em 2026-07, indice social, confirmar preco e frete. Spawn nao e cultura pura | R$ 30,00 |
+| Alcool 70 por cento 1 L | 1 | R$ 16,24 | Indice da auditoria anterior, farmacia | R$ 16,24 |
+| Luva, mascara e filme PVC | 1 lote | Provisao R$ 35,00 | Provisao farmacia e mercado | R$ 35,00 |
+| Caixa de isopor grande | 1 | R$ 50,00 | Postagem local indice, caixa a R$ 50,00. Isopor de entrega reaproveitado zera a linha | R$ 50,00 |
+| Termometro simples | 1 | Provisao R$ 25,00 | Provisao. Sem registro de temperatura, deriva vira misterio | R$ 25,00 |
+| Total minimo gambiarra |  |  | Sem frete, sem cultura pura, Petri da faculdade | R$ 673,27 |
+
+Se reaproveitar cartao, isopor e moldura, o desembolso cai para perto de R$ 533,27. Se a bateria 12 V usada de nobreak passar no teste de capacidade, cai mais. O que nao cai: ADS1115, ESP32 e bateria confiavel, porque sem aquisitor e sem energia limpa nao ha dado.
+
+Conta de energia da bateria 12 V: 7 Ah nominais sao 84 Wh. Usavel prudente em chumbo, metade, perto de 42 Wh. Envelope de 20 mA medios em 5 V sao 0,1 W, em 15 dias perto de 36 Wh na saida do buck, mais perda do buck. Fecha apertado. Medir consumo real no fantasma antes de inocular. Se passar, ou corta rajada e foto, ou segunda bateria em paralelo com fusivel proprio, ou bateria de 12 V maior. Bateria de carro usada e barata em ferro velho, mas acido aberto, peso e vapor nao combinam com gaiola fechada e placa de Petri. Selada VRLA manda.
+
+### Recomendado gambiarra, ainda pe no chao
+
+Minimo mais segundo par por placa com 6 ADS1115 a R$ 20,75, R$ 124,50, cartao reserva R$ 75,00, ESP32 reserva R$ 46,90, STC 1000 indice anterior R$ 40,76 mais atuador provisao R$ 50,00 e segunda bateria 12 V de fallback R$ 93,92. Total recomendado perto de R$ 1.104,35 sem frete e sem cultura pura. Fallback de bateria troca sem desligar, com fusivel por bateria e diodo ou chave que nunca deixe as duas desconectadas ao mesmo tempo.
+
+### Eletrodo na gambiarra, com cautela
+
+Grafite de lapiseira e o eletrodo barato honesto: inerte o bastante, area pequena, quebra facil, contato com fio de cobre enrolado e soldado fora do agar, ponta exposta medida com regua e fotografada. Fio inox fino de sucata, agulha de seringa sem uso ou corda de violao de aco servem para comparacao, com limpeza e flambagem compativel. Cobre nu dentro do agar e proibido no desenho principal: oxida, solta ion cobre, inibe fungo e cria potencial eletroquimico que imita sinal. Cobre estanhado so fora do meio, como condutor.
+
+Ag AgCl caseiro fica fora do minimo. Fazer de verdade pede fio de prata, cloreto, fonte controlada e descarte do banho. Gambiarra com moeda, fio banhado sem saber o banho ou eletrodo de ECG com gel dentro da cultura contamina e nao prova referencia. Se um dia entrar, entra como comparacao em placa separada, com receita, foto e controle sem fungo. Referencia do piloto e o segundo grafite longe da frente, mais placa controle sem fungo na mesma gaiola.
+
+### Meio caseiro e lamparina, seguranca
+
+PDA caseiro: infusao de batata, dextrose ou acucar e agar culinario, receita unica registrada com massa, volume, pH de fita se tiver e tempo de panela de pressao. Agar culinario varia de lote e pode trazer acucar e sal junto. Mesmo lote para vivo, controle e morto, senao meio vira tratamento escondido. Panela de pressao domestica nao e autoclave validada: anotar tempo apos pegar pressao, deixar esfriar fechada e incubar placa de meio sem inoculo junto. Se controle contaminar, lote inteiro perde valor.
+
+Lamparina caseira de pote de vidro com pavio de algodao e alcool so em bandeja de metal, longe de papel, filme PVC e caixa de isopor, com tampa para apagar e nunca reabastecer quente. Alcool 70 apaga mal e queima com chama pouco visivel. Se a faculdade tiver bico de Bunsen ou lamparina de laboratorio, usar o da faculdade e zerar esse risco em casa. Alca e pinca da faculdade tambem zeram compra, se emprestarem.
+
+Caixa de isopor e camara termica pobre: segura variacao, nao controla. STC 1000 so entra com atuador testado vazio, fusivel e limite de temperatura, porque aquecedor dentro de isopor sem supervisao e risco de incendio. Sem STC, registrar temperatura dentro e fora e aceitar ambiente da casa como variavel medida, nao como desculpa depois.
+
+### Riscos que a gambiarra aumenta
+
+Contaminacao sobe com meio caseiro, spawn nao puro, Petri emprestada de historico desconhecido e lamparina caseira. Controle sem fungo e morto na mesma gaiola deixam de ser enfeite e viram o preco da gambiarra. Deriva sobe com grafite de area variavel, cabo de rede sem malha, buck chaveando perto da entrada e bateria caindo de tensao no fim. Buck fica longe dos ADS1115, com capacitor de desacoplamento, fio de alimentacao trancado e teste de ruido com entrada em curto dentro da gaiola fechada antes de inocular. Se o curto mostrar 60 Hz ou chaveamento do buck acima do ruido aceito, a coleta nao comeca.
+
+Links indice usados nesta secao, conferir antes de pagar: ADS1115 https://www.magazinevoce.com.br/magazinesonhosdolar/modulo-conversor-analogico-digital-i2c-16-bits-ads1115-bbacomercio/p/ec7bgccee4/et/cndg/?seller_id=bbacomercio94 . ESP32 https://multirobotica.com.br/produto/placa-de-desenvolvimento-esp32-devkit-v1-type-c-30-pinos/ . Bateria 12 V https://www.kabum.com.br/produto/497109/bateria-selada-de-chumbo-vrla-12v-7ah-elgin?seller_offer_id=695293 . Buck LM2596 https://m.magazineluiza.com.br/regulador-de-tensao-ajustavel-lm2596-dc-dc-stepdown-display-minymix/p/cjc9gjh4fh/pi/ivst/ . Agar https://saudeagranel.com/ . Grafite https://www.magazineluiza.com.br/grafite-para-lapiseira-0-5mm-hb-kit-2x12-yins-traco-claro-yinsbrasil/p/cff4d20ak9/pa/laps/?seller_id=lojablitzpresentes . Cartao https://m.magazineluiza.com.br/cartao-de-memoria-micro-sd-sandisk-com-adaptador-ultra-32gb-80mb-s/p/df57782ca9/in/ctdm/ .
+
+O restante deste documento guarda auditorias e desenho completo como referencia. A lista de compra do piloto e esta secao.
+
+
 ## Auditoria de preco, 2027-01-01, onde os 2 mil foram
 
 Mateus tinha razao em estranhar. O total de R$ 2.343,63 nao era preco de loja somado, era desenho inflado: 12 modulos ADS1115 para 2 pares por placa, 50 m de cabo, tecido Faraday importado, rolo de inox de 0,5 kg, caixa termica mais controlador mais atuador, balanca, fita de pH, regua, frascos e consumiveis em pacote grande, tudo como se nada ja existisse em casa e toda provisao fosse compra certa. Provisao nao e preco. Indice de busca nao e pagina conferida. Abaixo, cada linha diz fonte, tipo de fonte e corte.
