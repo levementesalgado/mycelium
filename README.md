@@ -214,52 +214,21 @@ Rscript R/process_experiment.R --dir dados_real/
 - Artigo, experimento 30/60/90 dias e app mobile dependem de decisao e campo
 - Plugin `.so` nao implementado por ABI e seguranca sem contrato definido
 
-## Protocolo experimental (3 fases)
+## Protocolo experimental e sensor barato
 
-### Fase 1 — Validação da cadeia (30 dias)
-Shiitake + eletrodos IrOx + INA118 → detectar atividade elétrica
-(LaRocco et al. 2025).
+Ver `docs/correcoes-revisao.md`: fase 0 metrologia sem biologia, fase 1 fungo cultivavel, fase 2 estimulo cego, fase 3 microcosmo AMF, fase 4 campo piloto. AMF direto segue hipotese de pesquisa, nao sensor validado. BOM Brasil de indice em 2027-01-01: bancada 1 canal R$ 532,98, campo piloto 2 canais R$ 2.135,01, validacao seria R$ 6.473,80, sem frete e sem estoque garantido.
 
-### Fase 2 — Detecção em rizosfera (60 dias)
-Vegetação nativa APP Fatec com AMF → mapeamento + medições campo.
+## RAG opcional, fora do caminho cientifico
 
-### Fase 3 — Hipótese AMF em soja/milho (90 dias)
-*Glycine max* + *Rhizophagus irregularis* / *Funneliformis mosseae*
-com déficit hídrico como estressor.
+LLM apenas resume rotulos e incerteza, sem diagnostico fisiologico. Chave somente por `AGNES_API_KEY` ou `AGNES_KEY_FILE` definido pelo usuario. Sem caminho padrao em `/root`.
 
-## RAG — Explicação via LLM
+## Referencias e papel
 
-O pipeline pode gerar sumários em linguagem natural usando LLM:
-
-**Agnes AI (cloud, default):**
-```bash
-# Crie um arquivo com sua chave da Agnes AI:
-echo "key: sk-xxxxxxxxxxxxxxxx" > /root/agnes_ai_free_key.md
-# Ou defina o caminho personalizado:
-export AGNES_KEY_FILE="/caminho/para/sua_chave.md"
-# Execute com RAG:
-./mycelium-net --csv dados_test/sinais_timecourse.csv --rag
-```
-
-**Ollama (local):**
-```bash
-# Certifique-se que o Ollama está rodando:
-ollama pull tinyllama
-./mycelium-net --csv dados_test/sinais_timecourse.csv --rag --rag-model tinyllama
-# Ou qualquer modelo compatível:
-./mycelium-net --csv dados_test/experimento_001 --rag --rag-model deepseek-r1:7b
-```
-
-Formato do arquivo de chave (`AGNES_KEY_FILE`):
-```
-key: sk-agnes-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-```
-
-## Referências
-
-- LaRocco et al. (2025) — Memristores de shiitake, PLOS One
-- Telhan et al. (2025) — Chips micélio + PEDOT:PSS, bioRxiv
-- Tompris et al. (2025) — Modelagem crescimento micelial, Nat. Comp.
-- Dell'Aversana (2025) — Mycelial_Net classificação mineral, Minerals
-- Buffi et al. (2025) — Desafios eletrofisiologia fúngica, FEMS
-- Adamatzky (2018) — Spiking behaviour *Pleurotus djamor*, Sci. Rep.
+- Buffi et al. 2025, FEMS Microbiology Reviews, DOI 10.1093/femsre/fuaf009. Revisao critica central.
+- Buffi et al. 2025, iScience, DOI 10.1016/j.isci.2025.113484. Aquisicao diferencial, Faraday e controles.
+- Adamatzky 2018, Scientific Reports, DOI 10.1038/s41598-018-26007-1. Spikes em Pleurotus djamor, nao AMF.
+- Fukasawa et al. 2024, Scientific Reports, DOI 10.1038/s41598-024-66223-6. Escala lenta e oscilacao semanal.
+- LaRocco et al. 2025, PLOS ONE, DOI 10.1371/journal.pone.0328965. Memristor shiitake desidratado, nao sensor vivo.
+- Telhan et al., Scientific Reports 2026, DOI 10.1038/s41598-026-55550-5. Micelio nao vivo com PEDOT:PSS.
+- Tompris et al. 2025, Natural Computing, DOI 10.1007/s11047-025-10040-x. Computacao inspirada, nao campo.
+- Dell'Aversana 2025, Minerals, DOI 10.3390/min15111112. Inspiracao fraca de ML mineral, fora da base biologica.

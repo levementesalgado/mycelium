@@ -279,9 +279,13 @@ impl Pipeline {
                             let grid = (self.n_reservoir as f64).sqrt().ceil() as usize;
                             if let Ok(input) = Self::state_to_cnn_input(&state, grid, &self.device)
                                 && let Ok(logits) = cnn.forward(&input)
-                                    && let Ok(pred) = cnn.predict(logits)
+                                    && let Ok(pred) = cnn.predict(logits.clone())
                                         && pred < self.classes.len() {
-                                            return (self.classes[pred].clone(), 0.8);
+                                            let vals: Vec<f32> = logits.flatten_all().and_then(|t| t.to_vec1()).unwrap_or_default();
+                                            let max = vals.iter().cloned().fold(f32::NEG_INFINITY,f32::max);
+                                            let den: f32 = vals.iter().map(|v| (*v-max).exp()).sum();
+                                            let conf = if den>0.0 && pred<vals.len() { ((vals[pred]-max).exp()/den) as f64 } else {0.0};
+                                            return (self.classes[pred].clone(), conf);
                                         }
                         }
                 let feat = self.extract_features(signal);
@@ -367,8 +371,10 @@ impl Pipeline {
             let test_start = fold * fold_size;
             let test_end = (fold + 1) * fold_size;
 
-            let train_segs: Vec<RawSegment> = sorted[..test_start].iter()
-                .chain(&sorted[test_end..])
+            // Expanding window: treino so no passado, com purge/embargo de 1 segmento.
+            let train_end = test_start.saturating_sub(1);
+            let train_segs: Vec<RawSegment> = sorted[..train_end].iter()
+                .filter(|s| s.end_idx < sorted[test_start].start_idx || s.time_end < sorted[test_start].time_start)
                 .map(|s| (*s).clone())
                 .collect();
             let test_segs: Vec<RawSegment> = sorted[test_start..test_end].iter()

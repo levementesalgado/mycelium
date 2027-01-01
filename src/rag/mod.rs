@@ -13,9 +13,7 @@ const AGNES_MODEL: &str = "agnes-2.0-flash";
 const OLLAMA_URL: &str = "http://localhost:11434/api/generate";
 const OLLAMA_MODEL: &str = "tinyllama";
 fn key_file() -> String {
-    std::env::var("AGNES_KEY_FILE").unwrap_or_else(|_|
-        "/root/agnes_ai_free_key.md".into()
-    )
+    std::env::var("AGNES_KEY_FILE").unwrap_or_default()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -75,18 +73,15 @@ impl LlmClient {
              de micelio fungico em solos agricolas. Ainda estamos em fase de \
              experimentacao e validacao do classificador.\n\n\
              --- MISSÃO ---\n\
-             Voce e um biologo especialista em micelio fungico aplicado a agricultura.\n\
+             Voce resume resultados de classificador nao validado, sem diagnostico biologico.\n\
             Sua tarefa: analisar o experimento abaixo quadro a quadro, \
              como se estivesse olhando um grafico de registro continuo.\n\n\
              --- FORMATO DA RESPOSTA ---\n\
-             1. **Linha do tempo**: para cada bloco, explique o estado fisiologico \
-             (vegetativo? estresse? esporulacao?) e o que pode ter causado a transicao.\n\
-             2. **Biologia por tras**: relacione cada classe com processos reais \
-             (ex.: estresse hidrico => reducao de turgor nas hifas; esporulacao => \
-             resposta a condicoes adversas; comunicacao micelial => fusao de hifas \
-             e troca de nutrientes via anastomose).\n\
-             3. **Diagnostico geral**: o micelio esta saudavel? estressado? \
-             em qual fase do ciclo de vida? Dê um veredito final.\n\n\
+             1. **Descricao**: resuma rotulos e confiancas sem inferir estado fisiologico.
+            2. **Incerteza**: aponte artefatos, controles ausentes e limites.
+            3. **Proximo teste**: sugira controle experimental, sem veredito biologico.
+
+\
              --- DADOS DO EXPERIMENTO (tempo, classe, confianca) ---\n{}\n",
             list,
         );
@@ -113,7 +108,7 @@ impl LlmClient {
                 let body = serde_json::json!({
                     "model": self.model,
                     "messages": [
-                        {"role": "system", "content": "Voce e um biologico especialista em micelio fungico aplicado a sensoriamento agricola. PhD em micologia agricola. Este e um experimento em fase de validacao — seus insights ajudam a calibrar o classificador. Seja detalhado, tecnico e didatico."},
+                        {"role": "system", "content": "Resuma de forma descritiva e incerta. Nao infira fisiologia, causa ou saude a partir de rotulo de classificador."},
                         {"role": "user", "content": prompt}
                     ],
                     "temperature": 0.3,
@@ -139,6 +134,7 @@ impl LlmClient {
 }
 
 fn read_api_key() -> String {
+    if key_file().is_empty() { return std::env::var("AGNES_API_KEY").unwrap_or_default(); }
     match std::fs::read_to_string(key_file()) {
         Ok(content) => {
             for line in content.lines() {

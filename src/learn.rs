@@ -254,6 +254,7 @@ impl RandomForest {
     }
 
     pub fn fit(&mut self, features: &[Vec<f64>], labels: &[String]) {
+        self.trees.clear(); self.trained = false;
         if features.is_empty() || labels.is_empty() {
             return;
         }

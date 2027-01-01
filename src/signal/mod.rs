@@ -29,11 +29,12 @@ pub struct StftConfig {
     pub window_size: usize,
     pub hop_length: usize,
     pub n_fft: usize,
+    pub sample_rate_hz: f64,
 }
 
 impl Default for StftConfig {
     fn default() -> Self {
-        Self { window_size: 256, hop_length: 128, n_fft: 256 }
+        Self { window_size: 256, hop_length: 128, n_fft: 256, sample_rate_hz: 1000.0 }
     }
 }
 
@@ -58,7 +59,8 @@ pub fn stft(signal: &[f32], config: &StftConfig) -> (Vec<f64>, Vec<f64>, Vec<Vec
 
     let mut spectrogram: Vec<Vec<f64>> = vec![vec![0.0; n_frames]; n_freqs];
     let mut times = vec![0.0; n_frames];
-    let freqs: Vec<f64> = (0..n_freqs).map(|i| i as f64).collect();
+    let fs = if config.sample_rate_hz.is_finite() && config.sample_rate_hz > 0.0 { config.sample_rate_hz } else { 1000.0 };
+    let freqs: Vec<f64> = (0..n_freqs).map(|i| i as f64 * fs / config.n_fft as f64).collect();
 
     for frame in 0..n_frames {
         let start = frame * config.hop_length;
@@ -84,7 +86,7 @@ pub fn stft(signal: &[f32], config: &StftConfig) -> (Vec<f64>, Vec<f64>, Vec<Vec
             spectrogram[f][frame] = fft_input[f].norm() / config.n_fft as f64;
         }
 
-        times[frame] = start as f64;
+        times[frame] = start as f64 / fs;
     }
 
     (freqs, times, spectrogram)
@@ -151,14 +153,14 @@ pub fn wavelet_denoise(signal: &[f32], threshold: Option<f64>, level: usize) -> 
 
     // Threshold universal (Donoho-Johnstone)
     let thr = threshold.unwrap_or_else(|| {
-        if let Some(last) = details.last() {
-            let n_s = last.len() as f64;
+        if let Some(finest) = details.first() {
+            let n_s = signal.len() as f64;
             let median = {
-                let mut sorted = last.clone();
+                let mut sorted: Vec<f64> = finest.iter().map(|v| v.abs()).collect();
                 sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
                 sorted[sorted.len() / 2]
             };
-            let sigma = median.abs() / 0.6745; // MAD estimator
+            let sigma = median / 0.6745; // MAD absoluto do nivel fino
             sigma * (2.0 * n_s.ln()).sqrt()
         } else {
             0.1
@@ -215,7 +217,7 @@ mod tests {
         // Snapshot estatístico, não pixel frágil: seno puro concentra
         // energia perto do bin esperado e repete bit a bit.
         let signal: Vec<f32> = (0..1024).map(|i| (2.0*std::f32::consts::PI*16.0*i as f32/256.0).sin()).collect();
-        let cfg = StftConfig { window_size: 256, hop_length: 128, n_fft: 256 };
+        let cfg = StftConfig { window_size: 256, hop_length: 128, n_fft: 256, sample_rate_hz: 256.0 };
         let (freqs, times, spec) = stft(&signal, &cfg);
         assert_eq!(freqs.len(), 129);
         assert_eq!(times.len(), 7);
