@@ -315,14 +315,15 @@ public class MyceliumSwing {
         cards.add(modeCard("Controle", "sem fungo e morto", "ambiente permutado"));
         p.add(cards, BorderLayout.NORTH);
         JTextArea text = new JTextArea(
-            "Shiitake em laboratorio controlado, Lentinula edodes. In vitro aqui nao e placa de Petri especificamente.\n" +
-            "In situ e substrato no local real, campo ou tronco, sem controle de laboratorio.\n\n" +
+            "Shiitake em laboratorio controlado, Lentinula edodes.\n" +
+            "Fluxo: Petri fungo puro calibra mecanismo, substrato controlado transfere, in situ valida no local real.\n" +
+            "Mesma linhagem, eletrodo, aquisicao e metricas ligam as fases.\n\n" +
             "Contrato CSV: tempo_s, colonia_id, unidade_id, lote_inoculo, lote_substrato, semana, tratamento, canal, sinal_uv.\n" +
-            "Opcionais: temperatura_c, umidade_relativa, co2_ppm, luz_umol_m2_s, impedancia_ohm, raio_colonia_mm.\n\n" +
+            "Opcionais: regime petri/substrato_controlado/in_situ, linhagem, temperatura_c, umidade, co2, luz, impedancia, raio.\n\n" +
             "Features lentas causais por janela em segundos, ramo rapido de artefato, ambiente, impedancia e imagem.\n" +
             "Validacao agrupada por colonia, Platt, Brier, balanced accuracy, conformal com abstencao e ablacao por modalidade.\n" +
             "ESN ensemble com leitura Ridge, GP com incerteza, HMM de fase e CUSUM sobre nivel lento.\n\n" +
-            "Protocolo: substrato controlado em bloco, saco ou bandeja, eletrodos diferenciais, Faraday, 25 C, imagem e impedancia. Placa so opcao de calibracao.\n" +
+            "Protocolo: Petri puro, depois substrato em bloco, saco ou bandeja, eletrodos diferenciais, Faraday, 25 C, imagem e impedancia.\n" +
             "Controles sem fungo, morto, veiculo, fantasma, troca de cabos e analise cega.\n" +
             "LaRocco 2025 e memristor shiitake desidratado, nao spike vivo. Comunicacao nao esta provada.\n\n" +
             "Comando: mycelium-net shiitake-eval --csv contrato.csv --window-s 3600");

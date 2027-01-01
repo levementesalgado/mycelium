@@ -1,7 +1,9 @@
 // Shiitake em laboratorio de ambiente controlado: contrato por colonia,
 // features causais em segundos. In vitro aqui e ambiente controlado de
-// laboratorio, nao placa de Petri especificamente. In situ e outra coisa:
-// substrato no local real, campo ou tronco, sem controle de laboratorio.
+// laboratorio. Fluxo: Petri com fungo puro calibra mecanismo, substrato
+// controlado transfere para condicao real de cultivo em laboratorio, in situ
+// valida depois no local real. Mesma linhagem, eletrodo, aquisicao e metricas
+// ligam as fases. In situ e substrato no local real, campo ou tronco.
 // ML leve com validacao agrupada e especificacao honesta de DL.
 // Unidade estatistica e colonia independente. Janela nao e replica.
 // Nenhum resultado aqui prova comunicacao, linguagem ou assinatura viva
@@ -29,7 +31,7 @@ impl Default for EvalConfig {
 struct Row {
     tempo_s: f64, colonia: String, unidade: String, lote_inoculo: String,
     lote_substrato: String, semana: String, tratamento: String, canal: String,
-    sinal_uv: f64, temperatura_c: Option<f64>, umidade: Option<f64>,
+    regime: String, linhagem: String, sinal_uv: f64, temperatura_c: Option<f64>, umidade: Option<f64>,
     co2_ppm: Option<f64>, luz: Option<f64>, impedancia_ohm: Option<f64>,
     raio_mm: Option<f64>,
 }
@@ -37,7 +39,8 @@ struct Row {
 #[derive(Debug, Clone)]
 struct WindowSample {
     colonia: String, unidade: String, lote_inoculo: String, lote_substrato: String,
-    semana: String, tratamento: String, start_s: f64, features: Vec<f64>,
+    semana: String, tratamento: String, regime: String, linhagem: String,
+    start_s: f64, features: Vec<f64>,
 }
 
 fn feature_layout() -> (Vec<&'static str>, Vec<&'static str>) {
@@ -108,6 +111,12 @@ fn load_rows(path: &Path) -> anyhow::Result<Vec<Row>> {
             anyhow::ensure!(prev == tratamento,
                 "tratamento muda dentro da colonia {colonia}: {prev} contra {tratamento}");
         }
+        let regime = get(&headers, &rec, "regime").map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty()).unwrap_or_else(|| "substrato_controlado".into());
+        anyhow::ensure!(["petri", "substrato_controlado", "in_situ"].contains(&regime.as_str()),
+            "regime invalido: {regime}. Use petri, substrato_controlado ou in_situ");
+        let linhagem = get(&headers, &rec, "linhagem").map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty()).unwrap_or_else(|| "nao_declarada".into());
         rows.push(Row {
             tempo_s, colonia,
             unidade: match get(&headers, &rec, "unidade_id").filter(|v| !v.trim().is_empty()) {
@@ -116,7 +125,7 @@ fn load_rows(path: &Path) -> anyhow::Result<Vec<Row>> {
             },
             lote_inoculo: req_text(&rec, "lote_inoculo")?,
             lote_substrato: req_text(&rec, "lote_substrato")?,
-            semana: req_text(&rec, "semana")?, tratamento, canal, sinal_uv,
+            semana: req_text(&rec, "semana")?, tratamento, canal, regime, linhagem, sinal_uv,
             temperatura_c: parse_opt(get(&headers, &rec, "temperatura_c"))?,
             umidade: parse_opt(get(&headers, &rec, "umidade_relativa"))?,
             co2_ppm: parse_opt(get(&headers, &rec, "co2_ppm"))?,
@@ -284,6 +293,7 @@ fn build_windows(rows: &[Row], window_s: f64) -> Vec<WindowSample> {
                 lote_inoculo: first.lote_inoculo.clone(),
                 lote_substrato: first.lote_substrato.clone(),
                 semana: first.semana.clone(), tratamento: first.tratamento.clone(),
+                regime: first.regime.clone(), linhagem: first.linhagem.clone(),
                 start_s: t0 + w as f64 * window_s, features: feats,
             });
         }
@@ -928,11 +938,16 @@ fn evaluate(samples: &[WindowSample], cfg: &EvalConfig, fonte: &str, sintetico: 
     warnings.push("Conformal por colonia nao garante lote novo.".into());
     warnings.push("Shiitake vivo nao tem assinatura eletrica primaria documentada. Medir, nao presumir.".into());
     let unidades = { let mut v: Vec<&String> = samples.iter().map(|s| &s.unidade).collect(); v.sort(); v.dedup(); v.len() };
+    let mut regimes: Vec<&String> = samples.iter().map(|s| &s.regime).collect(); regimes.sort(); regimes.dedup();
+    let mut linhagens: Vec<&String> = samples.iter().map(|s| &s.linhagem).collect(); linhagens.sort(); linhagens.dedup();
+    if regimes.len() > 1 {
+        warnings.push("regimes misturados no mesmo treino: validar deixando regime inteiro fora e relacionar por linhagem, eletrodo, aquisicao e metricas".into());
+    }
     Ok(serde_json::json!({
         "fonte": fonte, "sintetico": sintetico,
         "janela_s": cfg.window_s,
         "colonias": colonies, "janelas": samples.len(), "classes": classes,
-        "unidades": unidades,
+        "unidades": unidades, "regimes": regimes, "linhagens": linhagens,
         "folds_por_colonia": folds,
         "features": names.iter().zip(&groups).map(|(n, g)| serde_json::json!({"nome": n, "grupo": g})).collect::<Vec<_>>(),
         "ridge": ridge_metrics,
@@ -974,13 +989,14 @@ fn demo_rows() -> Vec<Row> {
                 } else {
                     4.0 * (h / 12.0).sin() + 0.05 * h
                 };
-                rows.push(Row {
+        rows.push(Row {
                     tempo_s: t, colonia: format!("col{colony:02}"),
                     unidade: format!("bloco{colony:02}"),
                     lote_inoculo: format!("inoc{lote}"), lote_substrato: format!("subs{lote}"),
                     semana: format!("sem{lote}"),
                     tratamento: if vivo { "vivo".into() } else { "sem_fungo".into() },
-                    canal: format!("ch{canal}"),
+                    canal: format!("ch{canal}"), regime: "substrato_controlado".into(),
+                    linhagem: "shiitake_demo".into(),
                     sinal_uv: base + canal as f64 * 3.0 + rng.random_range(-2.0..2.0),
                     temperatura_c: Some(temp), umidade: Some(85.0 + rng.random_range(-2.0..2.0)),
                     co2_ppm: Some(800.0 + rng.random_range(-40.0..40.0)), luz: Some(0.0),

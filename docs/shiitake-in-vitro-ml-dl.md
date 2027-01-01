@@ -10,15 +10,34 @@ em laboratorio de ambiente controlado.
 Correcao de termo, registrada a pedido de Mateus em 2027-01-01: in vitro aqui
 significa laboratorio com ambiente controlado, substrato, temperatura,
 umidade, luz, CO2 e contaminacao sob controle. Nao significa placa de Petri
-especificamente. Placa e so uma opcao de calibracao e optica. O centro do
-protocolo e substrato controlado em bloco, saco, bandeja ou caixa de cultivo.
+especificamente como sinonimo. Placa de Petri e a primeira fase, fungo puro,
+para calibrar mecanismo. Depois vem substrato controlado em bloco, saco,
+bandeja ou caixa de cultivo, transferencia real ainda em laboratorio.
+
+Fluxo atualizado, registrado a pedido de Mateus em 2027-01-01:
+
+1. Petri, fungo puro: agar limpo, frente visivel, geometria simples. Calibra
+   eletrodo, aquisicao, evento, impedancia, optica e metrica. Mecanismo antes
+   de complexidade.
+2. Substrato em laboratorio controlado: mesma linhagem, mesmo tipo de
+   eletrodo, mesma aquisicao e mesmas metricas da fase Petri. Testa
+   transferencia para serragem, umidade, compactacao e microbiota de fundo
+   controlada. Diferenca entre fases vira medida, nao surpresa.
+3. In situ: tronco, solo, estufa ou campo. Validacao de transferencia para
+   local real, regime separado, deriva ambiental maior.
+
+Relacionar dados entre fases por linhagem, lote de inoculo, eletrodo, ganho,
+fs, geometria, janela, feature e metrica. Sem essa ponte, Petri vira desenho
+bonito e substrato vira outro experimento sem parentesco.
 
 In situ e diferente: substrato no local real, campo, tronco, solo ou estufa
 sem controle fino de laboratorio. In situ entra depois, como validacao de
 transferencia, com deriva ambiental muito maior e controles mais fracos.
 Nao misturar dado in situ com dado de laboratorio controlado no mesmo treino
-sem campo de regime e validacao deixando regime inteiro fora. Nao foi encontrado paper primario com spikes espontaneos de micelio
-vivo de shiitake com amplitude, duracao, frequencia e propagacao proprias.
+sem campo de regime e validacao deixando regime inteiro fora.
+
+Nao foi encontrado paper primario com spikes espontaneos de micelio vivo de
+shiitake com amplitude, duracao, frequencia e propagacao proprias.
 Sinal vivo e hipotese a medir, nao assinatura para copiar.
 
 LaRocco et al. 2025, DOI 10.1371/journal.pone.0328965, estudou memristor de
@@ -54,7 +73,7 @@ tempo_s,colonia_id,unidade_id,lote_inoculo,lote_substrato,semana,tratamento,cana
 Opcionais:
 
 ```text
-temperatura_c,umidade_relativa,co2_ppm,luz_umol_m2_s,impedancia_ohm,raio_colonia_mm
+regime,linhagem,temperatura_c,umidade_relativa,co2_ppm,luz_umol_m2_s,impedancia_ohm,raio_colonia_mm
 ```
 
 Regras validadas no codigo:
@@ -63,6 +82,9 @@ Regras validadas no codigo:
 - tratamento constante dentro da colonia;
 - valores finitos, sem NaN nem infinito;
 - janela em segundos, nao em amostras soltas;
+- `regime` em `petri`, `substrato_controlado` ou `in_situ`, padrao
+  `substrato_controlado` quando ausente;
+- `linhagem` relaciona Petri, substrato e in situ da mesma origem;
 - unidade eletrica em microvolts no campo `sinal_uv`.
 
 `unidade_id` e o recipiente fisico generico: bloco, saco, bandeja, caixa ou
@@ -129,7 +151,18 @@ colonia nao garante lote novo.
 
 ## Protocolo de laboratorio controlado
 
-Centro: substrato controlado, nao placa.
+Ordem: Petri fungo puro, substrato controlado, in situ. In vitro cobre as
+duas primeiras fases, laboratorio de ambiente controlado.
+
+Fase Petri, calibracao de mecanismo:
+
+- Placa de vidro de 90 mm, PDA ou MEA, fungo puro, frente visivel.
+- Mesma linhagem que vai para substrato, mesmo eletrodo, mesma aquisicao,
+  mesmas janelas e metricas.
+- Saida da fase: ruido, deriva, impedancia basal, evento, lead-lag, optica e
+  limiares candidatos travados antes do substrato.
+
+Fase substrato, transferencia real controlada:
 
 - Unidade fisica principal: bloco, saco, bandeja ou caixa de substrato de
   shiitake, com massa, geometria, umidade gravimetrica e posicao registradas.
@@ -159,17 +192,17 @@ Centro: substrato controlado, nao placa.
 - Imagem de superficie calibrada com escala e cor, massa da unidade e, quando
   possivel, corte ou janela de observacao sem destruir a colonia.
 
-Opcao placa, fora do centro:
+Transferencia Petri para substrato:
 
-- Placa de vidro de 90 mm com PDA ou MEA serve para calibracao optica, frente
-  visivel e geometria simples de eletrodo.
 - Resultado em placa nao transfere automaticamente para bloco de serragem.
-  Transferencia pede validacao deixando substrato inteiro fora.
+- Comparar mesma linhagem, eletrodo, ganho, fs, janela, feature e metrica.
+- Validacao deixando regime inteiro fora: treinar Petri e testar substrato,
+  depois treinar substrato e testar lote novo.
 
 In situ, depois:
 
 - Tronco, solo, estufa ou campo entram como regime separado, com campo de
-  regime no contrato futuro e validacao deixando local e estacao fora.
+  regime no contrato e validacao deixando local e estacao fora.
 - Controle sem fungo e morto continua obrigatorio. Sem isso, in situ mede
   clima e eletroquimica do local, nao micelio.
 
