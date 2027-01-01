@@ -13,7 +13,7 @@ if ! command -v "$JAVA_BIN" >/dev/null 2>&1; then
 fi
 if [ "${1:-}" = "screenshot" ]; then
   mkdir -p docs/amostras
-  exec "$JAVA_BIN" -Djava.awt.headless=true swing/MyceliumSwing.java --screenshot "${2:-docs/amostras/swing-metal.png}"
+  exec "$JAVA_BIN" -Djava.awt.headless=true swing/MyceliumSwing.java --screenshot "${2:-docs/amostras/swing-metal.png}" "${3:-}"
 fi
 if [ ! -x target/release/mycelium-net ]; then
   cargo build --release

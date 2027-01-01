@@ -13,6 +13,7 @@ mod mqtt;
 mod pipeline;
 mod rag;
 mod rc;
+mod shiitake;
 mod signal;
 
 use acquisition::{MockSource, SampleSource};
@@ -163,6 +164,8 @@ fn help() {
     println!("  mycelium-net mqtt-publish --host localhost --port 1883 --topic micelio/sinal --payload 42");
     println!("  mycelium-net mqtt-subscribe --host localhost --port 1883 --topic micelio/sinal");
     println!("  mycelium-net analyze-long --csv serie.csv [--max-lag-s 3600] [--adc-bits 16 --full-scale-uv 3300000 --gain 1000]");
+    println!("  mycelium-net shiitake-eval --csv contrato.csv [--window-s 3600] [--alpha 0.10]");
+    println!("  mycelium-net shiitake-eval --demo [--window-s 3600]  (sintetico rotulado)");
 }
 fn main() {
     if let Err(e) = run() {
@@ -290,6 +293,23 @@ fn run() -> anyhow::Result<()> {
                 "metrologia": longseries::metrology(arg_usize(&args, "--adc-bits", 16) as u32, arg_f64(&args, "--full-scale-uv", 3300000.0), arg_f64(&args, "--gain", 1000.0), arg_f64(&args, "--target-uv", 1.0)),
                 "aviso": "mudanca, evento e atraso sao descritivos. Nao provam comunicacao, linguagem ou causa."
             });
+            println!("{}", serde_json::to_string_pretty(&report)?);
+            Ok(())
+        }
+        "shiitake-eval" => {
+            let cfg = shiitake::EvalConfig {
+                window_s: arg_f64(&args, "--window-s", 3600.0).max(1.0),
+                alpha: arg_f64(&args, "--alpha", 0.10).clamp(0.01, 0.5),
+                esn_units: arg_usize(&args, "--esn-units", 32).clamp(8, 512),
+                esn_seeds: arg_usize(&args, "--esn-seeds", 4).clamp(1, 16),
+            };
+            let report = if args.iter().any(|a| a == "--demo") {
+                shiitake::evaluate_demo(&cfg)?
+            } else {
+                let path = arg_value(&args, "--csv")
+                    .ok_or_else(|| anyhow::anyhow!("uso: shiitake-eval --csv contrato.csv ou --demo"))?;
+                shiitake::evaluate_csv(Path::new(&path), &cfg)?
+            };
             println!("{}", serde_json::to_string_pretty(&report)?);
             Ok(())
         }

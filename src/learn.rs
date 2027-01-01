@@ -131,29 +131,26 @@ impl RidgeClassifier {
         self.trained = true;
     }
 
+    /// Scores brutos por classe, na ordem de `classes`.
+    /// Calibracao externa usa estes scores, nao a confianca softmax crua.
+    pub fn predict_scores(&self, features: &[f64]) -> Vec<f64> {
+        if !self.trained || self.classes.is_empty() { return Vec::new(); }
+        let scaled: Vec<f64> = features.iter().enumerate().map(|(j, &v)| {
+            (v - self.mean[j]) / self.std[j]
+        }).collect();
+        let mut x = vec![1.0; scaled.len() + 1];
+        for (i, &v) in scaled.iter().enumerate() { x[i + 1] = v; }
+        (0..self.classes.len()).map(|j| {
+            x.iter().enumerate().map(|(i, &xi)| xi * self.weights[i][j]).sum()
+        }).collect()
+    }
+
     /// Prediz classe para um vetor de features
     pub fn predict(&self, features: &[f64]) -> (String, f64) {
         if !self.trained || self.classes.is_empty() {
             return ("Desconhecido".into(), 0.0);
         }
-
-        // Padroniza features com mean/std do treino
-        let scaled: Vec<f64> = features.iter().enumerate().map(|(j, &v)| {
-            (v - self.mean[j]) / self.std[j]
-        }).collect();
-
-        // Monta vetor de entrada com bias
-        let mut x = vec![1.0; scaled.len() + 1];
-        for (i, &v) in scaled.iter().enumerate() {
-            x[i + 1] = v;
-        }
-
-        // weights[i][j] = coeficiente da feature i para classe j
-        // score_j = sum_i x_i * weights[i][j]
-        let n_classes = self.classes.len();
-        let scores: Vec<f64> = (0..n_classes).map(|j| {
-            x.iter().enumerate().map(|(i, &xi)| xi * self.weights[i][j]).sum()
-        }).collect();
+        let scores = self.predict_scores(features);
 
         // Softmax pra confiança
         let max_s = scores.iter().cloned().fold(f64::NEG_INFINITY, f64::max);

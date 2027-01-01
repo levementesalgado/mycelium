@@ -45,6 +45,7 @@ public class MyceliumSwing {
     final SpectrogramPanel spectrogramPanel = new SpectrogramPanel();
     final ImagePanel imagePanel = new ImagePanel();
     final OscilloscopePanel oscilloscope = new OscilloscopePanel();
+    JTabbedPane tabs;
     List<Double> signal = new ArrayList<>();
     List<String> labels = new ArrayList<>();
     javax.swing.Timer scopeTimer;
@@ -109,12 +110,13 @@ public class MyceliumSwing {
     }
 
     JComponent buildCenter() {
-        JTabbedPane tabs = new JTabbedPane();
+        tabs = new JTabbedPane();
         tabs.addTab("Sinal e espectrograma", buildSignalTab());
         tabs.addTab("Treino e resultados", buildTrainTab());
         tabs.addTab("Imagem do fungo", buildImageTab());
         tabs.addTab("Aquisicao e IoT", buildAcquisitionTab());
         tabs.addTab("Serie longa e microns", buildLongTab());
+        tabs.addTab("Shiitake laboratorio", buildShiitakeTab());
         tabs.addTab("Benchmark e memoria", buildBenchTab());
         JPanel left = buildControls();
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, tabs);
@@ -300,6 +302,42 @@ public class MyceliumSwing {
         cards.add(modeCard("Validacao", "bloco e semana fora", "sem vazamento"));
         cards.add(modeCard("Causalidade", "cautelosa", "controle abiotico"));
         p.add(cards, BorderLayout.NORTH);
+        return p;
+    }
+    JPanel buildShiitakeTab() {
+        JPanel p = new JPanel(new BorderLayout(8, 8));
+        p.setBackground(BG);
+        JPanel cards = new JPanel(new GridLayout(1, 4, 6, 0));
+        cards.setBackground(BG);
+        cards.add(modeCard("Unidade", "colonia", "janela nao e replica"));
+        cards.add(modeCard("ML leve", "Ridge ESN GP", "HMM CUSUM conformal"));
+        cards.add(modeCard("DL", "TCN e GRU depois", "60 a 150 colonias"));
+        cards.add(modeCard("Controle", "sem fungo e morto", "ambiente permutado"));
+        p.add(cards, BorderLayout.NORTH);
+        JTextArea text = new JTextArea(
+            "Shiitake em laboratorio controlado, Lentinula edodes.\n" +
+            "Fluxo: Petri fungo puro calibra mecanismo, substrato controlado transfere, in situ valida no local real.\n" +
+            "Mesma linhagem, eletrodo, aquisicao e metricas ligam as fases.\n\n" +
+            "Contrato CSV: tempo_s, colonia_id, unidade_id, lote_inoculo, lote_substrato, semana, tratamento, canal, sinal_uv.\n" +
+            "Opcionais: regime petri/substrato_controlado/in_situ, linhagem, temperatura_c, umidade, co2, luz, impedancia, raio.\n\n" +
+            "Features lentas causais por janela em segundos, ramo rapido de artefato, ambiente, impedancia e imagem.\n" +
+            "Validacao agrupada por colonia, Platt, Brier, balanced accuracy, conformal com abstencao e ablacao por modalidade.\n" +
+            "ESN ensemble com leitura Ridge, GP com incerteza, HMM de fase e CUSUM sobre nivel lento.\n\n" +
+            "Protocolo: Petri puro, depois substrato em bloco, saco ou bandeja, eletrodos diferenciais, Faraday, 25 C, imagem e impedancia.\n" +
+            "Controles sem fungo, morto, veiculo, fantasma, troca de cabos e analise cega.\n" +
+            "LaRocco 2025 e memristor shiitake desidratado, nao spike vivo. Comunicacao nao esta provada.\n\n" +
+            "Comando: mycelium-net shiitake-eval --csv contrato.csv --window-s 3600");
+        text.setEditable(false); text.setLineWrap(true); text.setWrapStyleWord(true);
+        text.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+        p.add(titled(new JScrollPane(text), "Contrato, metodos, protocolo e limites"), BorderLayout.CENTER);
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        controls.setBackground(BG);
+        JButton demo = new JButton("Rodar shiitake-eval demo sintetico");
+        demo.setBackground(GOLD);
+        demo.addActionListener(e -> runCommand(List.of(rustBinary(), "shiitake-eval", "--demo", "--window-s", "3600")));
+        controls.add(demo);
+        controls.add(new JLabel("Demo sempre rotulado. CSV real entra pelo contrato acima."));
+        p.add(controls, BorderLayout.SOUTH);
         return p;
     }
     JPanel buildBenchTab() {
@@ -634,6 +672,13 @@ public class MyceliumSwing {
         if (args.length >= 2 && args[0].equals("--screenshot")) {
             System.setProperty("java.awt.headless", "true");
             MyceliumSwing app = new MyceliumSwing();
+            if (args.length >= 3) {
+                for (int i = 0; i < app.tabs.getTabCount(); i++) {
+                    if (app.tabs.getTitleAt(i).toLowerCase().contains(args[2].toLowerCase())) {
+                        app.tabs.setSelectedIndex(i);
+                    }
+                }
+            }
             app.root.setSize(1440, 920);
             layoutAll(app.root);
             BufferedImage image = new BufferedImage(1440, 920, BufferedImage.TYPE_INT_RGB);
