@@ -25,9 +25,9 @@ pub struct SignalFeatures {
 impl Default for SignalFeatures {
     fn default() -> Self {
         Self {
-            dominant_freq: 8.0, mean_amplitude: 15.0, peak_amplitude: 45.0,
-            spike_rate: 2.5, spectral_centroid: 12.0, spectral_entropy: 0.4,
-            burst_index: 0.15, coherence: 0.78,
+            dominant_freq: 0.0, mean_amplitude: 0.0, peak_amplitude: 0.0,
+            spike_rate: 0.0, spectral_centroid: 0.0, spectral_entropy: 0.0,
+            burst_index: 0.0, coherence: 0.0,
         }
     }
 }
