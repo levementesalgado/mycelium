@@ -1,6 +1,56 @@
 # BOM primeira fase, shiitake em Petri, 12 placas, 15 dias
 
-Data de preco: 2027-01-01. Sem compra feita. Precos de pagina lida ou indice de busca no Brasil, sem frete, sem estoque garantido. Conferir pagina, validade, linhagem, voltagem e frete antes de pagar. Item marcado cotar nao entrou como promessa de preco.
+## Correcao de orcamento, leitura obrigatoria
+
+A recomendacao anterior de R$ 16.038,46 estava errada como recomendacao de compra. Esse numero somava laboratorio completo opcional, BOD, autoclave, microscopio, meios Merck, CO2 e duplicacoes. Ele nao e o total principal, nao e meta e nao deve ser comprado na primeira fase.
+
+Totais corrigidos, sem frete, precos Brasil observados em 2027-01-01 e provisoes marcadas onde a cotacao ainda falta:
+
+| Nivel | Total | O que significa |
+|---|---:|---|
+| Obrigatorio enxuto | R$ 2.343,63 | 1 gaiola, 12 Petri, 24 canais, 1 aquisitor a bateria, 15 dias, controles e consumiveis minimos |
+| Recomendado | R$ 3.929,76 | Obrigatorio mais reserva de cartao e ESP32, quarta peca Faraday, comparacao AD620, multimetro e gerador se nao tiver, sensores, RTC, lupa, luximetro e Petri de vidro |
+| Teto primeira fase | R$ 4.500,00 | Parar e recotar se passar disso antes de cultura pura e frete. Acima do teto vira segunda etapa |
+| Nao comprar agora | Fora dos totais | BOD, autoclave, microscopio trinocular, CO2 NDIR caro, pHmetro, meios Merck 500 g, ADS124S08, INA333 caro, eletrodo ouro PCB, referencia combinada de pH cara e HW-50 sem identidade |
+
+Cultura pura de shiitake com linhagem ainda precisa cotacao fechada e entra a parte, porque spawn barato nao prova cultura pura. Frete tambem entra a parte. Se ja tiver multimetro, gerador, panela de pressao, celular para foto, ferramentas e balanca, subtrair do recomendado.
+
+### Obrigatorio enxuto, conta fechada
+
+| Grupo | Conta | Subtotal |
+|---|---|---:|
+| ADS1115, 12 modulos | 12 vezes R$ 24,29, Natal Makers | R$ 291,48 |
+| TCA9548A, 2 | Provisao R$ 25,00 cada, cotar nacional | R$ 50,00 |
+| ESP32 DevKit, 1 | Referencia Brasil R$ 60,00 | R$ 60,00 |
+| Modulo microSD, 1 | Provisao | R$ 15,00 |
+| microSD 64 GB, 1 | SanDisk Ultra, LIG Imports | R$ 124,90 |
+| Packs 2S 2600 mAh com BMS, 8 | 8 vezes R$ 38,00, indice Mercado Livre, conferir capacidade real | R$ 304,00 |
+| Carregador 2S | Provisao | R$ 60,00 |
+| Tecido Faraday, 3 pecas | 3 vezes R$ 66,24, indice Mercado Livre | R$ 198,72 |
+| Cabo blindado 50 m | 50 vezes R$ 3,14, Proton Cabos | R$ 157,00 |
+| Jumpers, JST, ferrules, bornes, etiquetas | Provisao de lote | R$ 120,00 |
+| Fio inox 304L para eletrodos | 1 rolo, indice | R$ 124,51 |
+| Petri descartavel, 4 pacotes de 10 | 4 vezes R$ 9,56, Instrumental Tecnico | R$ 38,24 |
+| PDA, 1 sache para 1 L | Sullab | R$ 78,51 |
+| Alca, bisturi, laminas e pinca | Soma dos precos observados | R$ 101,14 |
+| Alcool, hipoclorito, luvas, mascaras e filme | Soma dos precos observados | R$ 164,77 |
+| Caixa termica, STC 1000 e atuador | Caixa e controlador observados, atuador provisao R$ 80,00 | R$ 234,75 |
+| Termo higrometro, balanca, fita pH, regua, suporte e frascos | Soma dos precos observados | R$ 220,61 |
+| Total obrigatorio enxuto | Sem frete e sem cultura pura cotada | R$ 2.343,63 |
+
+Links de preco conferidos ou indice: ADS1115 https://natalmakers.lojavirtualnuvem.com.br/produtos/conversor-analogico-digital-ads1115-16-bit-roxo-kufry/ . Petri https://www.instrumentaltecnico.com.br/descartaveis-laboratorio/placa-de-petri-descartavel-esteril-90x15mm-c10-unidades-cralplast?parceiro=8023 . Cabo https://loja.protoncabos.com.br/cabo-manga-2-x-26awg-vias-col-blind-malha-cobre-verde-palha.html . Cartao https://www.ligimports.com.br/produto/cartao-de-memoria-sandisk-microsd-64gb-e-adaptador-classe-10/ . Bateria 18650 referencia https://natalmakers.lojavirtualnuvem.com.br/produtos/bateria-recarregavel-li-ion-36v-2600mah-18650-sem-top-zhdf7 .
+
+### Recomendado, extras que valem
+
+Extras sobre o obrigatorio: microSD reserva R$ 124,90, ESP32 reserva R$ 60,00, quarta peca Faraday R$ 66,24, 2 AD620 R$ 43,50, multimetro R$ 229,90 se nao tiver, gerador DDS R$ 149,90 se nao tiver, protoboards R$ 25,80, resistores e capacitores R$ 62,99, sensores de ambiente, RTC e camera com provisao R$ 180,00, Ag AgCl de comparacao R$ 82,40, grafite de comparacao R$ 66,92, lupa USB R$ 84,97, luximetro R$ 116,98, segundo PDA R$ 78,51 e 12 Petri de vidro R$ 213,12. Extras somam R$ 1.586,13. Total recomendado R$ 3.929,76 sem frete e sem cultura pura cotada.
+
+### Ja tem provavel, nao comprar de novo
+
+Computador, celular com camera, panela de pressao domestica, ferramentas de bancada, ferro de solda, multimetro basico, fonte USB, cabos USB, regua, suporte de celular, caixa termica e balanca de cozinha podem ja existir. Conferir antes e subtrair. Panela de pressao domestica nao vira autoclave validada, entao tempo, pressao e controle de meio sem inoculo ficam registrados.
+
+### Opcional e nao comprar agora
+
+BOD, autoclave, microscopio trinocular, monitor CO2 NDIR, pHmetro, PDA Merck 500 g, MEA Merck 500 g, ADS124S08, INA128 e INA333 de comparacao cara, eletrodo ouro PCB, referencia combinada de pH e HW-50 ficam fora da primeira compra. So voltam se o piloto separar vivo de controle sem fungo e morto, com metrologia limpa.
 
 Objetivo: aprender sinal real de micelio com controle. Fluxo: metrologia sem fungo, Petri fungo puro, substrato em laboratorio controlado, depois in situ. Petri calibra mecanismo e artefato, nao prova agricultura nem comunicacao.
 
@@ -115,7 +165,7 @@ Regra de fiacao: par diferencial trancado ate perto do eletrodo, malha ligada em
 | RTC DS3231 com bateria | 1 | Tempo sem rede por 15 dias | Cotar |
 | Camera por prateleira ou suporte celular | 2 | Frente, cobertura, contaminacao, escala | Suporte R$ 15,99 indice, camera cotar |
 
-Totais eletronica de referencia, sem frete e sem itens cotar: minimo 1 canal R$ 410,95. Comparacao recomendada de bancada R$ 1.692,88. Desenho 12 placas soma ADS1115, cartoes, baterias, tecido, cabo e eletrodos, entao nao comparar direto com bancada de 1 canal.
+Totais eletronica antigos de bancada de 1 canal nao mandam na compra. O total principal corrigido esta no topo: obrigatorio enxuto R$ 2.343,63 e recomendado R$ 3.929,76 para 12 placas por 15 dias, sem frete e sem cultura pura cotada.
 
 ## Biologia e laboratorio, itens e precos observados
 
@@ -158,7 +208,7 @@ Totais eletronica de referencia, sem frete e sem itens cotar: minimo 1 canal R$ 
 | Coletor rigido perfurocortante | 1 | Lamina e eletrodo contaminado | Cotar |
 | Saco descarte biologico e caixa transporte | 1 lote | Descarte e mudanca sem vazar | Cotar |
 
-Totais biologia de referencia, sem frete: minimo viavel R$ 1.076,41, recomendado R$ 1.818,14, laboratorio completo com BOD, autoclave, microscopio e meios Merck R$ 16.038,46. Cultura pura cotada e atuador termico nao estavam fechados nesses totais.
+Biologia opcional cara fica fora do total principal. BOD, autoclave, microscopio e meios Merck sao segunda etapa, nao recomendacao da primeira fase. O total corrigido esta no topo.
 
 ## Checklist ponta a ponta para nao esquecer nada
 
