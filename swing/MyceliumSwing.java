@@ -38,8 +38,18 @@ public class MyceliumSwing {
     final JLabel paramLabel = new JLabel();
     final JLabel status = new JLabel("Pronto. Carregue CSV ou use dado sintetico de demonstracao.");
     final JTextArea log = new JTextArea(8, 60);
+    final JComboBox<String> sessionBox = new JComboBox<>();
+    final JTextField sessionNameField = new JTextField("Sessao 1", 24);
+    final JTextArea notesArea = new JTextArea(5, 28);
+    final JTextField costField = new JTextField(10);
+    final JTextField gammaField = new JTextField(10);
+    final JTextField leakField = new JTextField(10);
+    final JTextField waveletField = new JTextField(10);
+    final JLabel stepLabel = new JLabel();
     final DefaultTableModel resultModel = new DefaultTableModel(
-        new Object[]{"Inicio s", "Fim s", "Predicao", "Real", "Confianca", "Correto"}, 0);
+        new Object[]{"Inicio s", "Fim s", "Predicao", "Real", "Confianca", "Correto", "Anotacao editavel"}, 0) {
+        public boolean isCellEditable(int row, int column) { return column == 6; }
+    };
     final DefaultTableModel featureModel = new DefaultTableModel(new Object[]{"Metrica", "Valor"}, 0);
     final SignalPanel signalPanel = new SignalPanel();
     final SpectrogramPanel spectrogramPanel = new SpectrogramPanel();
@@ -49,6 +59,38 @@ public class MyceliumSwing {
     List<Double> signal = new ArrayList<>();
     List<String> labels = new ArrayList<>();
     javax.swing.Timer scopeTimer;
+    final List<Session> sessions = new ArrayList<>();
+    int activeSession = 0;
+    boolean applyingSession = false;
+
+    static class Session {
+        String name;
+        String csv = "dados_test/sinais_timecourse.csv";
+        String image = "";
+        String mode = "svm";
+        int cost = 200, gamma = 100, leak = 30, wavelet = 50;
+        int reservoir = 100, trees = 50, epochs = 50;
+        String notes = "";
+        String logText = "";
+        String statusText = "Pronto.";
+        int selectedTab = 0;
+        List<Double> signal = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        List<Object[]> results = new ArrayList<>();
+        Session(String name) { this.name = name; }
+        Session copy(String copyName) {
+            Session s = new Session(copyName);
+            s.csv = csv; s.image = image; s.mode = mode;
+            s.cost = cost; s.gamma = gamma; s.leak = leak; s.wavelet = wavelet;
+            s.reservoir = reservoir; s.trees = trees; s.epochs = epochs;
+            s.notes = notes; s.logText = logText; s.statusText = statusText;
+            s.selectedTab = selectedTab;
+            s.signal = new ArrayList<>(signal);
+            s.labels = new ArrayList<>(labels);
+            for (Object[] row : results) s.results.add(Arrays.copyOf(row, row.length));
+            return s;
+        }
+    }
 
     static JSlider slider(int min, int max, int value) {
         JSlider s = new JSlider(min, max, value);
@@ -63,6 +105,112 @@ public class MyceliumSwing {
             "<html>SVM C=%.4g gamma=%.4g<br>leak=%.2f wavelet=%.2f N=%s arvores=%s epocas=%s</html>",
             cost(), gamma(), leakSlider.getValue() / 100.0, waveletSlider.getValue() / 100.0,
             reservoirSpinner.getValue(), treesSpinner.getValue(), epochsSpinner.getValue()));
+        syncField(costField, String.format(Locale.US, "%.4g", cost()));
+        syncField(gammaField, String.format(Locale.US, "%.4g", gamma()));
+        syncField(leakField, String.format(Locale.US, "%.2f", leakSlider.getValue() / 100.0));
+        syncField(waveletField, String.format(Locale.US, "%.2f", waveletSlider.getValue() / 100.0));
+    }
+    void syncField(JTextField field, String value) {
+        if (!field.isFocusOwner()) field.setText(value);
+    }
+    static JScrollPane scroll(JComponent child) {
+        JScrollPane pane = new JScrollPane(child,
+            ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+            ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        pane.getVerticalScrollBar().setUnitIncrement(18);
+        pane.getHorizontalScrollBar().setUnitIncrement(18);
+        pane.setBorder(null);
+        return pane;
+    }
+    static JScrollPane horizontalBar(JComponent child, int height) {
+        JScrollPane pane = new JScrollPane(child,
+            ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER,
+            ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        pane.getHorizontalScrollBar().setUnitIncrement(24);
+        pane.setBorder(null);
+        pane.setPreferredSize(new Dimension(600, height));
+        pane.setMinimumSize(new Dimension(180, height));
+        return pane;
+    }
+    static JPanel bar(Component... children) {
+        JPanel p = new JPanel();
+        p.setLayout(new BoxLayout(p, BoxLayout.X_AXIS));
+        p.setBackground(BG);
+        for (Component child : children) {
+            p.add(child);
+            p.add(Box.createHorizontalStrut(6));
+        }
+        return p;
+    }
+    JPanel section(String title, JComponent content, boolean expanded) {
+        JPanel p = new JPanel(new BorderLayout(0, 4));
+        p.setBackground(PANEL);
+        p.setBorder(new CompoundBorder(new LineBorder(new Color(196, 205, 208)),
+            new EmptyBorder(4, 6, 6, 6)));
+        JButton header = new JButton((expanded ? "▼ " : "▶ ") + title);
+        header.setHorizontalAlignment(SwingConstants.LEFT);
+        header.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        header.setForeground(INK);
+        header.setBackground(new Color(226, 238, 235));
+        content.setVisible(expanded);
+        header.addActionListener(e -> {
+            boolean show = !content.isVisible();
+            content.setVisible(show);
+            header.setText((show ? "▼ " : "▶ ") + title);
+            p.revalidate();
+            root.revalidate();
+            root.repaint();
+        });
+        p.add(header, BorderLayout.NORTH);
+        p.add(content, BorderLayout.CENTER);
+        p.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return p;
+    }
+    JPanel formColumn() {
+        JPanel p = new JPanel();
+        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        p.setBackground(PANEL);
+        return p;
+    }
+    JPanel editRow(String name, JSlider slider, JTextField field) {
+        JPanel p = new JPanel(new BorderLayout(6, 2));
+        p.setBackground(PANEL);
+        p.add(label(name), BorderLayout.NORTH);
+        slider.setPreferredSize(new Dimension(210, 34));
+        p.add(slider, BorderLayout.CENTER);
+        field.setPreferredSize(new Dimension(82, 28));
+        field.setToolTipText("Edite o valor e pressione Enter");
+        p.add(field, BorderLayout.EAST);
+        p.setMaximumSize(new Dimension(340, 68));
+        return p;
+    }
+    void bindNumericFields() {
+        bindField(costField, () -> costSlider.setValue(clamp(
+            (int) Math.round((Math.log10(parseField(costField, cost())) + 2.0) * 100), 0, 400)));
+        bindField(gammaField, () -> gammaSlider.setValue(clamp(
+            (int) Math.round((Math.log10(parseField(gammaField, gamma())) + 3.0) * 100), 0, 400)));
+        bindField(leakField, () -> leakSlider.setValue(clamp(
+            (int) Math.round(parseField(leakField, leakSlider.getValue() / 100.0) * 100), 1, 100)));
+        bindField(waveletField, () -> waveletSlider.setValue(clamp(
+            (int) Math.round(parseField(waveletField, waveletSlider.getValue() / 100.0) * 100), 0, 200)));
+    }
+    void bindField(JTextField field, Runnable apply) {
+        field.addActionListener(e -> { apply.run(); refreshParams(); saveSession(); });
+        field.addFocusListener(new FocusAdapter() {
+            public void focusLost(FocusEvent e) { apply.run(); refreshParams(); saveSession(); }
+        });
+    }
+    double parseField(JTextField field, double fallback) {
+        try {
+            double value = Double.parseDouble(field.getText().trim().replace(',', '.'));
+            return Double.isFinite(value) && value > 0 ? value : fallback;
+        } catch (NumberFormatException e) {
+            status.setText("Valor invalido, mantido o anterior: " + field.getText());
+            return fallback;
+        }
+    }
+    static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     MyceliumSwing() {
@@ -74,9 +222,25 @@ public class MyceliumSwing {
         for (JSlider s : List.of(costSlider, gammaSlider, leakSlider, waveletSlider)) {
             s.addChangeListener(e -> refreshParams());
         }
+        for (JSpinner s : List.of(reservoirSpinner, treesSpinner, epochsSpinner)) {
+            s.addChangeListener(e -> refreshParams());
+        }
+        bindNumericFields();
+        sessions.add(new Session("Sessao 1"));
+        rebuildSessionBox();
+        sessionBox.addActionListener(e -> {
+            if (!applyingSession && sessionBox.getSelectedIndex() >= 0
+                    && sessionBox.getSelectedIndex() != activeSession) {
+                switchSession(sessionBox.getSelectedIndex());
+            }
+        });
+        notesArea.setLineWrap(true);
+        notesArea.setWrapStyleWord(true);
         alignLeft(root);
         refreshParams();
         loadSyntheticDemo();
+        saveSession();
+        updateStep();
     }
 
     JPanel buildHeader() {
@@ -90,18 +254,17 @@ public class MyceliumSwing {
         JPanel titles = new JPanel(new GridLayout(2, 1));
         titles.setBackground(BG); titles.add(title); titles.add(sub);
         p.add(titles, BorderLayout.WEST);
-        JPanel kpis = new JPanel(new GridLayout(1, 4, 6, 0));
-        kpis.setBackground(BG);
-        kpis.add(kpi("Modos", "5"));
-        kpis.add(kpi("Features", "8 + imagem"));
-        kpis.add(kpi("Classes R", "8 sinteticas"));
-        kpis.add(kpi("Interface", "Swing Metal"));
-        p.add(kpis, BorderLayout.EAST);
+        JPanel kpis = bar(kpi("Modos", "5"), kpi("Features", "8 + imagem"),
+            kpi("Classes R", "8 sinteticas"), kpi("Sessoes", "varias, editaveis"),
+            kpi("Interface", "Swing Metal com rolagem"));
+        p.add(horizontalBar(kpis, 58), BorderLayout.EAST);
         return p;
     }
     JPanel kpi(String name, String value) {
         JPanel p = new JPanel(new GridLayout(2, 1));
         p.setBackground(PANEL);
+        p.setPreferredSize(new Dimension(150, 52));
+        p.setMinimumSize(new Dimension(150, 52));
         p.setBorder(new CompoundBorder(new LineBorder(ACCENT, 1), new EmptyBorder(5, 9, 5, 9)));
         JLabel a = new JLabel(name); a.setForeground(new Color(90, 100, 105));
         JLabel b = new JLabel(value); b.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15)); b.setForeground(ACCENT);
@@ -119,73 +282,252 @@ public class MyceliumSwing {
         tabs.addTab("Shiitake laboratorio", buildShiitakeTab());
         tabs.addTab("Protocolo monitor", buildProtocoloTab());
         tabs.addTab("Benchmark e memoria", buildBenchTab());
+        tabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
+        tabs.addChangeListener(e -> updateStep());
         JPanel left = buildControls();
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, tabs);
-        split.setDividerLocation(330);
-        split.setResizeWeight(0.0);
+        JScrollPane leftScroll = scroll(left);
+        leftScroll.setMinimumSize(new Dimension(260, 240));
+        leftScroll.setPreferredSize(new Dimension(372, 700));
+        tabs.setMinimumSize(new Dimension(320, 240));
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftScroll, tabs);
+        split.setDividerLocation(372);
+        split.setResizeWeight(0.18);
+        split.setOneTouchExpandable(true);
+        split.setContinuousLayout(true);
         return split;
     }
 
     JPanel buildControls() {
-        JPanel p = new JPanel();
-        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
-        p.setBackground(PANEL);
-        p.setBorder(new CompoundBorder(new TitledBorder("Experimento"), new EmptyBorder(8, 8, 8, 8)));
-        p.add(label("CSV de sinal"));
-        csvField.setMaximumSize(new Dimension(320, 28));
-        p.add(csvField);
-        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 4)); row.setBackground(PANEL);
-        JButton open = new JButton("Abrir CSV");
-        open.addActionListener(e -> chooseCsv());
-        JButton load = new JButton("Carregar");
-        load.addActionListener(e -> loadCsv(Path.of(csvField.getText().trim())));
-        JButton demo = new JButton("Sintetico demo");
-        demo.addActionListener(e -> loadSyntheticDemo());
-        row.add(open); row.add(load); row.add(demo);
-        p.add(row);
-        p.add(label("Modo de classificacao"));
+        JPanel p = formColumn();
+        p.setBorder(new EmptyBorder(8, 8, 8, 8));
+        p.setPreferredSize(new Dimension(344, 1120));
+
+        JPanel sessionForm = formColumn();
+        sessionBox.setMaximumSize(new Dimension(340, 30));
+        sessionForm.add(label("Sessao ativa"));
+        sessionForm.add(sessionBox);
+        JPanel sessionButtons = bar(button("Nova", e -> newSession(false)),
+            button("Duplicar", e -> newSession(true)),
+            button("Fechar", e -> closeSession()));
+        sessionForm.add(horizontalBar(sessionButtons, 42));
+        sessionForm.add(label("Nome editavel da sessao"));
+        sessionNameField.setMaximumSize(new Dimension(340, 30));
+        sessionForm.add(sessionNameField);
+        JButton rename = button("Renomear sessao", e -> renameSession());
+        rename.setMaximumSize(new Dimension(340, 32));
+        sessionForm.add(rename);
+        sessionForm.add(note("Cada sessao guarda CSV, imagem, modo,<br>parametros, sinal, resultados, log e notas."));
+        p.add(section("1. Sessoes de trabalho", sessionForm, true));
+        p.add(Box.createVerticalStrut(8));
+
+        JPanel flow = formColumn();
+        stepLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        stepLabel.setForeground(ACCENT);
+        flow.add(stepLabel);
+        JPanel flowButtons = bar(button("Anterior", e -> moveStep(-1)),
+            button("Proxima etapa", e -> moveStep(1)));
+        flow.add(horizontalBar(flowButtons, 42));
+        flow.add(note("Fluxo: dados, treino, imagem, aquisicao,<br>serie longa, shiitake, protocolo, benchmark."));
+        p.add(section("2. Fluxo da interface", flow, true));
+        p.add(Box.createVerticalStrut(8));
+
+        JPanel data = formColumn();
+        data.add(label("CSV de sinal, caminho editavel"));
+        csvField.setMaximumSize(new Dimension(340, 30));
+        data.add(csvField);
+        JPanel dataButtons = bar(button("Abrir CSV", e -> chooseCsv()),
+            button("Carregar", e -> loadCsv(Path.of(csvField.getText().trim()))),
+            button("Sintetico demo", e -> loadSyntheticDemo()));
+        data.add(horizontalBar(dataButtons, 42));
+        data.add(label("Modo de classificacao"));
         modeBox.setSelectedItem("svm");
-        modeBox.setMaximumSize(new Dimension(320, 28));
-        p.add(modeBox);
-        p.add(label("SVM cost C, escala log"));
-        costSlider.setMaximumSize(new Dimension(320, 34));
-        p.add(costSlider);
-        p.add(label("SVM gamma RBF, escala log"));
-        gammaSlider.setMaximumSize(new Dimension(320, 34));
-        p.add(gammaSlider);
-        p.add(label("Reservoir leak"));
-        leakSlider.setMaximumSize(new Dimension(320, 34));
-        p.add(leakSlider);
-        p.add(label("Wavelet threshold"));
-        waveletSlider.setMaximumSize(new Dimension(320, 34));
-        p.add(waveletSlider);
-        JPanel grid = new JPanel(new GridLayout(3, 2, 6, 6)); grid.setBackground(PANEL); grid.setMaximumSize(new Dimension(320, 96));
+        modeBox.setMaximumSize(new Dimension(340, 30));
+        data.add(modeBox);
+        p.add(section("3. Dados e modo", data, true));
+        p.add(Box.createVerticalStrut(8));
+
+        JPanel params = formColumn();
+        params.add(editRow("SVM cost C, escala log", costSlider, costField));
+        params.add(editRow("SVM gamma RBF, escala log", gammaSlider, gammaField));
+        params.add(editRow("Reservoir leak", leakSlider, leakField));
+        params.add(editRow("Wavelet threshold", waveletSlider, waveletField));
+        JPanel grid = new JPanel(new GridLayout(3, 2, 6, 6));
+        grid.setBackground(PANEL);
+        grid.setMaximumSize(new Dimension(340, 104));
         grid.add(new JLabel("Neuronios ESN")); grid.add(reservoirSpinner);
         grid.add(new JLabel("Arvores RF")); grid.add(treesSpinner);
         grid.add(new JLabel("Epocas CNN")); grid.add(epochsSpinner);
-        p.add(grid);
+        params.add(grid);
         paramLabel.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
-        paramLabel.setPreferredSize(new Dimension(320, 52));
-        paramLabel.setMaximumSize(new Dimension(320, 52));
-        p.add(paramLabel);
-        JButton train = new JButton("Treinar e classificar");
+        paramLabel.setPreferredSize(new Dimension(340, 52));
+        paramLabel.setMaximumSize(new Dimension(340, 52));
+        params.add(paramLabel);
+        params.add(note("Slider e campo numerico sincronizados.<br>Edite o numero e pressione Enter."));
+        p.add(section("4. Parametros editaveis", params, true));
+        p.add(Box.createVerticalStrut(8));
+
+        JPanel run = formColumn();
+        JButton train = button("Treinar e classificar", e -> runRustClassify());
         train.setBackground(GOLD);
         train.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
-        train.addActionListener(e -> runRustClassify());
-        p.add(Box.createVerticalStrut(10));
-        train.setMaximumSize(new Dimension(320, 36));
-        p.add(train);
-        JButton export = new JButton("Treinar e exportar CSV");
-        export.addActionListener(e -> runRustClassifyExport());
-        export.setMaximumSize(new Dimension(320, 32));
-        p.add(export);
+        train.setMaximumSize(new Dimension(340, 38));
+        run.add(train);
+        JButton export = button("Treinar e exportar CSV", e -> runRustClassifyExport());
+        export.setMaximumSize(new Dimension(340, 34));
+        run.add(export);
+        run.add(note("Cost e gamma vao para o SVM Rust.<br>Sem dado real, resultado nao vira biologia."));
+        p.add(section("5. Execucao", run, true));
+        p.add(Box.createVerticalStrut(8));
+
+        JPanel notes = formColumn();
+        notesArea.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        JScrollPane notesScroll = scroll(notesArea);
+        notesScroll.setPreferredSize(new Dimension(340, 118));
+        notesScroll.setMaximumSize(new Dimension(340, 118));
+        notes.add(notesScroll);
+        notes.add(note("Notas ficam na sessao ativa<br>e voltam ao trocar de sessao."));
+        p.add(section("6. Notas e edicoes", notes, false));
         p.add(Box.createVerticalGlue());
-        JLabel note = new JLabel("<html>Cost e gamma vao para o SVM Rust.<br>Sem dado real, nenhum resultado vira biologia.</html>");
-        note.setForeground(new Color(90, 70, 20));
-        note.setPreferredSize(new Dimension(320, 44));
-        note.setMaximumSize(new Dimension(320, 44));
-        p.add(note);
         return p;
+    }
+    JButton button(String text, ActionListener action) {
+        JButton b = new JButton(text);
+        b.addActionListener(action);
+        b.setPreferredSize(new Dimension(Math.max(96, text.length() * 9), 34));
+        return b;
+    }
+    JLabel note(String text) {
+        JLabel l = new JLabel("<html>" + text + "</html>");
+        l.setForeground(new Color(72, 84, 90));
+        l.setPreferredSize(new Dimension(330, 38));
+        l.setMaximumSize(new Dimension(330, 38));
+        return l;
+    }
+    void rebuildSessionBox() {
+        boolean old = applyingSession;
+        applyingSession = true;
+        sessionBox.removeAllItems();
+        for (Session s : sessions) sessionBox.addItem(s.name);
+        if (!sessions.isEmpty()) sessionBox.setSelectedIndex(activeSession);
+        applyingSession = old;
+    }
+    void saveSession() {
+        if (sessions.isEmpty() || applyingSession) return;
+        Session s = sessions.get(activeSession);
+        s.csv = csvField.getText();
+        s.image = imageField.getText();
+        s.mode = String.valueOf(modeBox.getSelectedItem());
+        s.cost = costSlider.getValue();
+        s.gamma = gammaSlider.getValue();
+        s.leak = leakSlider.getValue();
+        s.wavelet = waveletSlider.getValue();
+        s.reservoir = ((Number) reservoirSpinner.getValue()).intValue();
+        s.trees = ((Number) treesSpinner.getValue()).intValue();
+        s.epochs = ((Number) epochsSpinner.getValue()).intValue();
+        s.notes = notesArea.getText();
+        s.logText = log.getText();
+        s.statusText = status.getText();
+        s.selectedTab = tabs == null ? 0 : tabs.getSelectedIndex();
+        s.signal = new ArrayList<>(signal);
+        s.labels = new ArrayList<>(labels);
+        s.results.clear();
+        for (int r = 0; r < resultModel.getRowCount(); r++) {
+            Object[] row = new Object[resultModel.getColumnCount()];
+            for (int c = 0; c < row.length; c++) row[c] = resultModel.getValueAt(r, c);
+            s.results.add(row);
+        }
+    }
+    void applySession() {
+        Session s = sessions.get(activeSession);
+        applyingSession = true;
+        sessionNameField.setText(s.name);
+        csvField.setText(s.csv);
+        imageField.setText(s.image);
+        modeBox.setSelectedItem(s.mode);
+        costSlider.setValue(s.cost);
+        gammaSlider.setValue(s.gamma);
+        leakSlider.setValue(s.leak);
+        waveletSlider.setValue(s.wavelet);
+        reservoirSpinner.setValue(s.reservoir);
+        treesSpinner.setValue(s.trees);
+        epochsSpinner.setValue(s.epochs);
+        notesArea.setText(s.notes);
+        log.setText(s.logText);
+        signal = new ArrayList<>(s.signal);
+        labels = new ArrayList<>(s.labels);
+        resultModel.setRowCount(0);
+        for (Object[] row : s.results) resultModel.addRow(row);
+        if (tabs != null && s.selectedTab >= 0 && s.selectedTab < tabs.getTabCount()) {
+            tabs.setSelectedIndex(s.selectedTab);
+        }
+        applyingSession = false;
+        refreshParams();
+        signalPanel.setSignal(signal);
+        spectrogramPanel.setSignal(signal);
+        updateFeatures();
+        status.setText(s.statusText);
+        rebuildSessionBox();
+        updateStep();
+        root.revalidate();
+        root.repaint();
+    }
+    void switchSession(int index) {
+        if (index < 0 || index >= sessions.size() || index == activeSession) return;
+        saveSession();
+        activeSession = index;
+        applySession();
+        appendLog("Sessao ativa: " + sessions.get(activeSession).name);
+        saveSession();
+    }
+    void newSession(boolean duplicate) {
+        saveSession();
+        String name = "Sessao " + (sessions.size() + 1);
+        Session s = duplicate ? sessions.get(activeSession).copy(name + " copia") : new Session(name);
+        sessions.add(s);
+        activeSession = sessions.size() - 1;
+        applySession();
+        if (!duplicate) loadSyntheticDemo();
+        status.setText((duplicate ? "Sessao duplicada: " : "Nova sessao: ") + s.name);
+        appendLog(status.getText());
+        saveSession();
+    }
+    void closeSession() {
+        if (sessions.size() == 1) {
+            status.setText("A ultima sessao fica aberta. Crie outra antes de fechar esta.");
+            return;
+        }
+        String closed = sessions.get(activeSession).name;
+        sessions.remove(activeSession);
+        activeSession = Math.min(activeSession, sessions.size() - 1);
+        applySession();
+        status.setText("Sessao fechada: " + closed + ". Ativa: " + sessions.get(activeSession).name);
+        appendLog(status.getText());
+        saveSession();
+    }
+    void renameSession() {
+        String name = sessionNameField.getText().trim();
+        if (name.isEmpty()) {
+            status.setText("Nome de sessao vazio nao foi aplicado.");
+            sessionNameField.setText(sessions.get(activeSession).name);
+            return;
+        }
+        sessions.get(activeSession).name = name;
+        rebuildSessionBox();
+        status.setText("Sessao renomeada para " + name);
+        appendLog(status.getText());
+        saveSession();
+    }
+    void updateStep() {
+        if (tabs == null) return;
+        int index = Math.max(0, tabs.getSelectedIndex());
+        stepLabel.setText("Etapa " + (index + 1) + " de " + tabs.getTabCount() + ": " + tabs.getTitleAt(index));
+    }
+    void moveStep(int delta) {
+        if (tabs == null) return;
+        int next = clamp(tabs.getSelectedIndex() + delta, 0, tabs.getTabCount() - 1);
+        tabs.setSelectedIndex(next);
+        updateStep();
+        saveSession();
     }
     JLabel label(String text) {
         JLabel l = new JLabel(text);
@@ -202,12 +544,20 @@ public class MyceliumSwing {
         plots.setBackground(BG);
         plots.add(titled(signalPanel, "Sinal eletrico, microvolts por amostra"));
         plots.add(titled(spectrogramPanel, "Espectrograma STFT, magnitude log"));
-        p.add(plots, BorderLayout.CENTER);
         JTable features = new JTable(featureModel);
         features.setFillsViewportHeight(true);
-        JScrollPane scroll = new JScrollPane(features);
-        scroll.setPreferredSize(new Dimension(280, 220));
-        p.add(titled(scroll, "Features do trecho carregado"), BorderLayout.EAST);
+        features.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        features.getColumnModel().getColumn(0).setPreferredWidth(230);
+        features.getColumnModel().getColumn(1).setPreferredWidth(260);
+        JScrollPane featureScroll = scroll(features);
+        featureScroll.setMinimumSize(new Dimension(220, 180));
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
+            plots, titled(featureScroll, "Features do trecho carregado"));
+        split.setDividerLocation(690);
+        split.setResizeWeight(0.78);
+        split.setOneTouchExpandable(true);
+        split.setContinuousLayout(true);
+        p.add(split, BorderLayout.CENTER);
         return p;
     }
     JPanel buildTrainTab() {
@@ -216,20 +566,25 @@ public class MyceliumSwing {
         JTable table = new JTable(resultModel);
         table.setAutoCreateRowSorter(true);
         table.setFillsViewportHeight(true);
-        p.add(titled(new JScrollPane(table), "Segmentos classificados pelo nucleo Rust"), BorderLayout.CENTER);
-        JPanel modes = new JPanel(new GridLayout(1, 5, 6, 0));
-        modes.setBackground(BG);
-        modes.add(modeCard("Classico", "STFT + Ridge", "baseline rapido"));
-        modes.add(modeCard("Reservoir", "ESN + Ridge", "memoria temporal"));
-        modes.add(modeCard("CNN", "ESN + Conv2d", "padrao espacial"));
-        modes.add(modeCard("RF", "Random Forest", "nao linear tabular"));
-        modes.add(modeCard("SVM", "RBF SMO", "margem e kernel"));
-        p.add(modes, BorderLayout.NORTH);
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        int[] widths = {110, 110, 190, 190, 130, 100, 340};
+        for (int i = 0; i < widths.length; i++) {
+            table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
+        }
+        p.add(titled(scroll(table), "Segmentos classificados, anotacao editavel na ultima coluna"), BorderLayout.CENTER);
+        JPanel modes = bar(modeCard("Classico", "STFT + Ridge", "baseline rapido"),
+            modeCard("Reservoir", "ESN + Ridge", "memoria temporal"),
+            modeCard("CNN", "ESN + Conv2d", "padrao espacial"),
+            modeCard("RF", "Random Forest", "nao linear tabular"),
+            modeCard("SVM", "RBF SMO", "margem e kernel"));
+        p.add(horizontalBar(modes, 96), BorderLayout.NORTH);
         return p;
     }
     JPanel modeCard(String a, String b, String c) {
         JPanel p = new JPanel(new GridLayout(3, 1));
         p.setBackground(PANEL);
+        p.setPreferredSize(new Dimension(210, 82));
+        p.setMinimumSize(new Dimension(210, 82));
         p.setBorder(new CompoundBorder(new LineBorder(ACCENT), new EmptyBorder(6, 8, 6, 8)));
         JLabel x = new JLabel(a); x.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14)); x.setForeground(ACCENT);
         p.add(x); p.add(new JLabel(b)); p.add(new JLabel(c));
@@ -238,30 +593,29 @@ public class MyceliumSwing {
     JPanel buildImageTab() {
         JPanel p = new JPanel(new BorderLayout(8, 8));
         p.setBackground(BG);
-        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        top.setBackground(BG);
-        top.add(new JLabel("PNG"));
-        top.add(imageField);
+        imageField.setPreferredSize(new Dimension(420, 30));
+        JPanel top = bar(new JLabel("PNG"), imageField);
         JButton open = new JButton("Abrir PNG");
         open.addActionListener(e -> chooseImage());
         JButton analyze = new JButton("Calcular ImageFeatures");
         analyze.addActionListener(e -> analyzeImage());
-        top.add(open); top.add(analyze);
-        p.add(top, BorderLayout.NORTH);
+        top.add(open); top.add(Box.createHorizontalStrut(6)); top.add(analyze);
+        p.add(horizontalBar(top, 48), BorderLayout.NORTH);
         p.add(titled(imagePanel, "Imagem e mascara visual"), BorderLayout.CENTER);
         JTextArea text = new JTextArea(
             "Densidade por Otsu, largura media de corridas, ramificacao aproximada e variancia de cor.\n" +
             "Metrica geometrica auditavel. Nao e segmentacao biologica validada sem calibracao com foto real.");
         text.setEditable(false); text.setLineWrap(true); text.setWrapStyleWord(true);
-        p.add(text, BorderLayout.SOUTH);
+        JScrollPane textScroll = scroll(text);
+        textScroll.setPreferredSize(new Dimension(700, 64));
+        p.add(textScroll, BorderLayout.SOUTH);
         return p;
     }
     JPanel buildAcquisitionTab() {
         JPanel p = new JPanel(new BorderLayout(8, 8));
         p.setBackground(BG);
         p.add(titled(oscilloscope, "Osciloscopio simulado deterministico, nao e ADC real"), BorderLayout.CENTER);
-        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        controls.setBackground(BG);
+        JPanel controls = bar();
         JButton start = new JButton("Ligar osciloscopio mock");
         start.addActionListener(e -> toggleScope(start));
         JButton acquire = new JButton("Adquirir mock e exportar");
@@ -273,14 +627,20 @@ public class MyceliumSwing {
             "mycelium-net acquire --port /dev/ttyUSB0 --baud 115200 --samples 4000 --export dados/serial.csv\n" +
             "ADC real depende do hardware ligado."));
         JTextField topic = new JTextField("micelio/sinal", 16);
+        topic.setPreferredSize(new Dimension(180, 30));
+        topic.setMaximumSize(new Dimension(180, 30));
         JTextField payload = new JTextField("42", 8);
+        payload.setPreferredSize(new Dimension(90, 30));
+        payload.setMaximumSize(new Dimension(90, 30));
         JButton mqtt = new JButton("Publicar MQTT");
         mqtt.addActionListener(e -> runCommand(List.of(rustBinary(), "mqtt-publish", "--host", "localhost",
             "--port", "1883", "--topic", topic.getText(), "--payload", payload.getText())));
-        controls.add(start); controls.add(acquire); controls.add(serial);
-        controls.add(new JLabel("Topico")); controls.add(topic);
-        controls.add(new JLabel("Payload")); controls.add(payload); controls.add(mqtt);
-        p.add(controls, BorderLayout.SOUTH);
+        for (Component c : List.of(start, acquire, serial, new JLabel("Topico"), topic,
+                new JLabel("Payload"), payload, mqtt)) {
+            controls.add(c);
+            controls.add(Box.createHorizontalStrut(6));
+        }
+        p.add(horizontalBar(controls, 52), BorderLayout.SOUTH);
         return p;
     }
     JPanel buildLongTab() {
@@ -296,25 +656,22 @@ public class MyceliumSwing {
             "Comando: mycelium-net analyze-long --csv serie.csv --max-lag-s 3600 --adc-bits 16 --gain 1000");
         text.setEditable(false); text.setLineWrap(true); text.setWrapStyleWord(true);
         text.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
-        p.add(titled(new JScrollPane(text), "Mudanca, evento, atraso e metrologia"), BorderLayout.CENTER);
-        JPanel cards = new JPanel(new GridLayout(1, 4, 6, 0)); cards.setBackground(BG);
-        cards.add(modeCard("Escala", "minutos a dias", "nao so 4 s"));
-        cards.add(modeCard("Canais", "diferencial", "geometria registrada"));
-        cards.add(modeCard("Validacao", "bloco e semana fora", "sem vazamento"));
-        cards.add(modeCard("Causalidade", "cautelosa", "controle abiotico"));
-        p.add(cards, BorderLayout.NORTH);
+        p.add(titled(scroll(text), "Mudanca, evento, atraso e metrologia"), BorderLayout.CENTER);
+        JPanel cards = bar(modeCard("Escala", "minutos a dias", "nao so 4 s"),
+            modeCard("Canais", "diferencial", "geometria registrada"),
+            modeCard("Validacao", "bloco e semana fora", "sem vazamento"),
+            modeCard("Causalidade", "cautelosa", "controle abiotico"));
+        p.add(horizontalBar(cards, 96), BorderLayout.NORTH);
         return p;
     }
     JPanel buildShiitakeTab() {
         JPanel p = new JPanel(new BorderLayout(8, 8));
         p.setBackground(BG);
-        JPanel cards = new JPanel(new GridLayout(1, 4, 6, 0));
-        cards.setBackground(BG);
-        cards.add(modeCard("Unidade", "colonia", "janela nao e replica"));
-        cards.add(modeCard("ML leve", "Ridge ESN GP", "HMM CUSUM conformal"));
-        cards.add(modeCard("DL", "TCN e GRU depois", "60 a 150 colonias"));
-        cards.add(modeCard("Controle", "sem fungo e morto", "ambiente permutado"));
-        p.add(cards, BorderLayout.NORTH);
+        JPanel cards = bar(modeCard("Unidade", "colonia", "janela nao e replica"),
+            modeCard("ML leve", "Ridge ESN GP", "HMM CUSUM conformal"),
+            modeCard("DL", "TCN e GRU depois", "60 a 150 colonias"),
+            modeCard("Controle", "sem fungo e morto", "ambiente permutado"));
+        p.add(horizontalBar(cards, 96), BorderLayout.NORTH);
         JTextArea text = new JTextArea(
             "Shiitake em laboratorio controlado, Lentinula edodes.\n" +
             "Fluxo: Petri fungo puro calibra mecanismo, substrato controlado transfere, in situ valida no local real.\n" +
@@ -330,28 +687,26 @@ public class MyceliumSwing {
             "Comando: mycelium-net shiitake-eval --csv contrato.csv --window-s 3600");
         text.setEditable(false); text.setLineWrap(true); text.setWrapStyleWord(true);
         text.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
-        p.add(titled(new JScrollPane(text), "Contrato, metodos, protocolo e limites"), BorderLayout.CENTER);
-        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        controls.setBackground(BG);
+        p.add(titled(scroll(text), "Contrato, metodos, protocolo e limites"), BorderLayout.CENTER);
+        JPanel controls = bar();
         JButton demo = new JButton("Rodar shiitake-eval demo sintetico");
         demo.setBackground(GOLD);
         demo.addActionListener(e -> runCommand(List.of(rustBinary(), "shiitake-eval", "--demo", "--window-s", "3600")));
         controls.add(demo);
+        controls.add(Box.createHorizontalStrut(6));
         controls.add(new JLabel("Demo sempre rotulado. CSV real entra pelo contrato acima."));
-        p.add(controls, BorderLayout.SOUTH);
+        p.add(horizontalBar(controls, 52), BorderLayout.SOUTH);
         return p;
     }
 
     JPanel buildProtocoloTab() {
         JPanel p = new JPanel(new BorderLayout(8, 8));
         p.setBackground(BG);
-        JPanel cards = new JPanel(new GridLayout(1, 4, 6, 0));
-        cards.setBackground(BG);
-        cards.add(modeCard("Evento lento", "minutos a horas", "baseline causal MAD"));
-        cards.add(modeCard("Propagacao", "atraso com nulo", "deslocamento circular"));
-        cards.add(modeCard("12 placas", "piloto de variancia", "4-4-4 ou 6-3-3"));
-        cards.add(modeCard("Proveniencia", "SHA-256 do bruto", "manifesto e cegamento"));
-        p.add(cards, BorderLayout.NORTH);
+        JPanel cards = bar(modeCard("Evento lento", "minutos a horas", "baseline causal MAD"),
+            modeCard("Propagacao", "atraso com nulo", "deslocamento circular"),
+            modeCard("12 placas", "piloto de variancia", "4-4-4 ou 6-3-3"),
+            modeCard("Proveniencia", "SHA-256 do bruto", "manifesto e cegamento"));
+        p.add(horizontalBar(cards, 96), BorderLayout.NORTH);
         JTextArea text = new JTextArea(
             "Protocolo do monitor de estudo, rodadas de 2027-01-01 das 03:16 as 11:16.\n\n" +
             "Geometria manda: posicao, distancia do par, material, impedancia e referencia viajam com o CSV.\n" +
@@ -373,15 +728,15 @@ public class MyceliumSwing {
             "          mycelium-net proveniencia --arquivo bruto.csv");
         text.setEditable(false); text.setLineWrap(true); text.setWrapStyleWord(true);
         text.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
-        p.add(titled(new JScrollPane(text), "Evento, propagacao, fase 0, desenho, sham e proveniencia"), BorderLayout.CENTER);
-        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        controls.setBackground(BG);
+        p.add(titled(scroll(text), "Evento, propagacao, fase 0, desenho, sham e proveniencia"), BorderLayout.CENTER);
+        JPanel controls = bar();
         JButton demo = new JButton("Rodar protocolo-demo sintetico");
         demo.setBackground(GOLD);
         demo.addActionListener(e -> runCommand(List.of(rustBinary(), "protocolo-demo")));
         controls.add(demo);
+        controls.add(Box.createHorizontalStrut(6));
         controls.add(new JLabel("Demo sempre rotulado. Nao prova comunicacao nem causa."));
-        p.add(controls, BorderLayout.SOUTH);
+        p.add(horizontalBar(controls, 52), BorderLayout.SOUTH);
         return p;
     }
     JPanel buildBenchTab() {
@@ -392,11 +747,13 @@ public class MyceliumSwing {
             "Mede treino, classificacao, acuracia no proprio treino e RSS quando /proc existe.\n" +
             "Nao mede generalizacao nem validade biologica.");
         text.setEditable(false);
-        p.add(text, BorderLayout.NORTH);
+        text.setLineWrap(true);
+        text.setWrapStyleWord(true);
+        p.add(scroll(text), BorderLayout.CENTER);
         JButton bench = new JButton("Rodar benchmark sintetico");
         bench.addActionListener(e -> runCommand(List.of(rustBinary(), "bench", "--reps", "4",
             "--export", "docs/benchmark-sintetico.md")));
-        p.add(bench, BorderLayout.CENTER);
+        p.add(horizontalBar(bar(bench), 52), BorderLayout.SOUTH);
         return p;
     }
     JPanel buildFooter() {
@@ -406,10 +763,12 @@ public class MyceliumSwing {
         status.setForeground(ACCENT);
         p.add(status, BorderLayout.NORTH);
         log.setEditable(false);
+        log.setLineWrap(false);
         log.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
-        JScrollPane scroll = new JScrollPane(log);
-        scroll.setPreferredSize(new Dimension(900, 110));
-        p.add(scroll, BorderLayout.CENTER);
+        JScrollPane logScroll = scroll(log);
+        logScroll.setPreferredSize(new Dimension(900, 110));
+        logScroll.setMinimumSize(new Dimension(280, 72));
+        p.add(logScroll, BorderLayout.CENTER);
         return p;
     }
     JPanel titled(JComponent child, String title) {
@@ -433,6 +792,7 @@ public class MyceliumSwing {
             }
         }
         updatePlots("Dado sintetico de demonstracao carregado: 12000 amostras, 3 classes.");
+        saveSession();
     }
     void chooseCsv() {
         JFileChooser chooser = new JFileChooser(new File("."));
@@ -455,6 +815,7 @@ public class MyceliumSwing {
                 }
             }
             updatePlots("CSV carregado: " + path + " com " + signal.size() + " amostras.");
+            saveSession();
         } catch (Exception e) {
             status.setText("Erro CSV: " + e.getMessage());
         }
@@ -537,6 +898,7 @@ public class MyceliumSwing {
                     String output = get();
                     parseResults(output);
                     status.setText("Concluido pelo nucleo Rust.");
+                    saveSession();
                 } catch (Exception e) {
                     status.setText("Erro: " + e.getMessage());
                     appendLog("Erro: " + e.getMessage());
@@ -556,7 +918,7 @@ public class MyceliumSwing {
                 String gt = clean.substring(clean.indexOf("gt:") + 3, clean.indexOf("conf:")).trim();
                 String conf = clean.substring(clean.indexOf("conf:") + 5).trim();
                 resultModel.addRow(new Object[]{times[0], times.length > 1 ? times[1] : "", pred, gt, conf,
-                    pred.equals(gt) ? "sim" : "nao"});
+                    pred.equals(gt) ? "sim" : "nao", ""});
             } catch (Exception ignored) { }
         }
     }
@@ -716,7 +1078,14 @@ public class MyceliumSwing {
         if (args.length >= 2 && args[0].equals("--screenshot")) {
             System.setProperty("java.awt.headless", "true");
             MyceliumSwing app = new MyceliumSwing();
-            if (args.length >= 3) {
+            if (args.length >= 3 && args[2].toLowerCase().contains("sessao")) {
+                app.newSession(true);
+                app.sessionNameField.setText("Sessao 2, edicao e rolagem");
+                app.renameSession();
+                app.notesArea.setText("Notas editaveis desta sessao. Trocar de sessao preserva parametros, sinal, resultados e log.");
+                app.saveSession();
+            }
+            if (args.length >= 3 && !args[2].isBlank()) {
                 for (int i = 0; i < app.tabs.getTabCount(); i++) {
                     if (app.tabs.getTitleAt(i).toLowerCase().contains(args[2].toLowerCase())) {
                         app.tabs.setSelectedIndex(i);
@@ -724,6 +1093,9 @@ public class MyceliumSwing {
                 }
             }
             app.root.setSize(1440, 920);
+            app.root.validate();
+            layoutAll(app.root);
+            app.root.validate();
             layoutAll(app.root);
             BufferedImage image = new BufferedImage(1440, 920, BufferedImage.TYPE_INT_RGB);
             Graphics2D g = image.createGraphics();
@@ -741,6 +1113,7 @@ public class MyceliumSwing {
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             frame.setContentPane(app.root);
             frame.setSize(1440, 920);
+            frame.setMinimumSize(new Dimension(860, 600));
             frame.setLocationRelativeTo(null);
             frame.setVisible(true);
         });

@@ -17,6 +17,38 @@ Screenshot headless conferida:
 A interface egui foi removida. O binario Rust nao depende mais de eframe.
 A Swing chama o binario Rust por subprocesso e mostra log, status e tabela.
 
+## Fluxo, sessoes, edicoes e rolagem
+
+O painel esquerdo e dividido em seis secoes recolhiveis: sessoes de
+trabalho, fluxo da interface, dados e modo, parametros editaveis,
+execucao, notas e edicoes. O painel inteiro tem rolagem vertical e
+horizontal quando a janela fica estreita ou baixa.
+
+Varias sessoes podem ficar abertas na mesma janela. Nova cria uma
+sessao com dado sintetico rotulado, Duplicar copia a sessao ativa e
+Fechar remove a ativa sem fechar a ultima. Trocar de sessao preserva
+CSV, imagem, modo, parametros, sinal, rotulos, resultados, log,
+status, aba selecionada e notas. O nome da sessao e editavel.
+
+O fluxo mostra a etapa atual entre as oito abas e tem botoes Anterior
+e Proxima etapa. A faixa de abas usa rolagem propria quando nao cabe.
+Barras longas de KPIs, botoes, cartoes de modo, aquisicao, imagem,
+shiitake e protocolo rolam na horizontal em vez de espremer os
+controles. Tabelas de features e resultados rolam nos dois eixos,
+textos longos e log tambem.
+
+Edicoes diretas: caminho do CSV e do PNG, nome da sessao, notas,
+cost, gamma, leak e wavelet em campo numerico sincronizado com o
+slider, neuronios, arvores e epocas em spinner, e anotacao editavel
+na ultima coluna da tabela de resultados. Valor numerico invalido
+mantem o anterior e avisa no status.
+
+Screenshot de prova com segunda sessao:
+
+```bash
+./run.sh screenshot /tmp/swing-sessoes.png sessao
+```
+
 ## Visualizacoes
 
 - Sinal eletrico com grade, pico e contagem de amostras.
