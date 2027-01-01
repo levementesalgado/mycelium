@@ -21,8 +21,19 @@ pub fn parse_sample_line(line: &str, fallback_time_ms: f64) -> Option<Sample> {
     let clean = line.trim();
     if clean.is_empty() || clean.starts_with('#') { return None; }
     let parts: Vec<&str> = clean.split([',', ';', '\t', ' ']).filter(|p| !p.trim().is_empty()).collect();
-    if parts.len() >= 2 {
-        Some(Sample { time_ms: parts[0].trim().parse().ok()?, signal_uv: parts[1].trim().parse().ok()? })
+    if parts.len() >= 4 {
+        // seq,time_ms,signal_uV,checksum_xor_hex dos bytes antes da ultima virgula
+        let pos = clean.rfind(',')?;
+        let expected = u8::from_str_radix(parts[3].trim(), 16).ok()?;
+        let got = clean[..pos].bytes().fold(0u8, |a,b| a^b);
+        if got != expected { return None; }
+        let t: f64 = parts[1].trim().parse().ok()?; let v: f64 = parts[2].trim().parse().ok()?;
+        if !t.is_finite() || !v.is_finite() { return None; }
+        Some(Sample { time_ms: t, signal_uv: v })
+    } else if parts.len() >= 2 {
+        let t: f64 = parts[0].trim().parse().ok()?; let v: f64 = parts[1].trim().parse().ok()?;
+        if !t.is_finite() || !v.is_finite() { return None; }
+        Some(Sample { time_ms: t, signal_uv: v })
     } else {
         Some(Sample { time_ms: fallback_time_ms, signal_uv: parts.first()?.trim().parse().ok()? })
     }
