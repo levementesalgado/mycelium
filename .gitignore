@@ -14,10 +14,12 @@ __pycache__/
 *.7z
 *.exe
 *.AppImage
-dados/
-dados_test/
 images/
 *.csv
 *.png
 *.pt
 *.pth
+!docs/amostras/swing-metal.png
+!dados/.gitkeep
+!dados_test/.gitkeep
+!dados_real/.gitkeep

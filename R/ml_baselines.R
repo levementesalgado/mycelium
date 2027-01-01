@@ -68,3 +68,89 @@ metrics_paper <- function(actual, predicted) {
   # pedir educadamente — tipo a Shirogane pedindo pra
   # Kaguya admitir que gosta dele
 }
+
+
+# ── Tabela comparativa SVM x RF x Ridge ─────────────────────
+# Entrada: data.frame com coluna label e colunas numericas de features.
+# Saida: tabela com acuracia em holdout deterministico e tempo.
+# Nenhum numero nasce aqui sem dado de entrada.
+compare_baselines <- function(features, labels, train_fraction = 0.7, seed = 42) {
+  stopifnot(nrow(features) == length(labels), nrow(features) >= 8)
+  set.seed(seed)
+  labels <- as.factor(labels)
+  train_idx <- unlist(lapply(split(seq_along(labels), labels), function(idx) {
+    sample(idx, size = max(1, floor(length(idx) * train_fraction)))
+  }))
+  test_idx <- setdiff(seq_along(labels), train_idx)
+  if (length(test_idx) == 0) stop("holdout vazio, aumente amostras por classe")
+  train <- data.frame(label = labels[train_idx], features[train_idx, , drop = FALSE], check.names = FALSE)
+  test <- data.frame(label = labels[test_idx], features[test_idx, , drop = FALSE], check.names = FALSE)
+  run_one <- function(name, fit_predict) {
+    started <- proc.time()[["elapsed"]]
+    predicted <- fit_predict(train, test)
+    elapsed <- proc.time()[["elapsed"]] - started
+    data.frame(modelo = name,
+               acuracia_holdout = mean(predicted == test$label),
+               tempo_s = elapsed,
+               n_treino = nrow(train), n_teste = nrow(test),
+               stringsAsFactors = FALSE)
+  }
+  results <- rbind(
+    run_one("SVM_RBF", function(train, test) {
+      model <- e1071::svm(label ~ ., data = train, kernel = "radial", cost = 1, gamma = 0.1)
+      predict(model, test)
+    }),
+    run_one("RandomForest", function(train, test) {
+      model <- randomForest::randomForest(label ~ ., data = train, ntree = 500)
+      predict(model, test)
+    }),
+    run_one("Ridge_one_hot", function(train, test) {
+      x_train <- as.matrix(train[, -1, drop = FALSE])
+      x_test <- as.matrix(test[, -1, drop = FALSE])
+      center <- colMeans(x_train)
+      scale_v <- apply(x_train, 2, sd); scale_v[scale_v == 0] <- 1
+      x_train <- scale(x_train, center = center, scale = scale_v)
+      x_test <- scale(x_test, center = center, scale = scale_v)
+      classes <- levels(train$label)
+      y <- sapply(classes, function(cl) as.numeric(train$label == cl))
+      lambda <- 1e-3
+      weights <- solve(crossprod(cbind(1, x_train)) + diag(c(0, rep(lambda, ncol(x_train)))),
+                       crossprod(cbind(1, x_train), y))
+      scores <- cbind(1, x_test) %*% weights
+      factor(classes[max.col(scores)], levels = classes)
+    })
+  )
+  results[order(-results$acuracia_holdout, results$tempo_s), ]
+}
+
+write_baseline_table <- function(results, csv_path = "docs/baselines_r.csv",
+                                 md_path = "docs/baselines_r.md") {
+  dir.create(dirname(csv_path), showWarnings = FALSE, recursive = TRUE)
+  write.csv(results, csv_path, row.names = FALSE)
+  lines <- c("# Baselines R", "",
+             "Tabela gerada de dado fornecido ao script. Sem dado real, nao e resultado biologico.", "",
+             "| Modelo | Acuracia holdout | Tempo s | Treino | Teste |",
+             "|---|---:|---:|---:|---:|")
+  for (i in seq_len(nrow(results))) {
+    lines <- c(lines, sprintf("| %s | %.4f | %.4f | %d | %d |",
+      results$modelo[i], results$acuracia_holdout[i], results$tempo_s[i],
+      results$n_treino[i], results$n_teste[i]))
+  }
+  writeLines(lines, md_path)
+  invisible(results)
+}
+
+# Uso direto:
+# Rscript R/ml_baselines.R features.csv
+# CSV precisa de coluna label e features numericas.
+if (!interactive() && length(commandArgs(trailingOnly = TRUE)) >= 1) {
+  input <- commandArgs(trailingOnly = TRUE)[1]
+  data <- read.csv(input, check.names = FALSE)
+  if (!"label" %in% names(data)) stop("CSV precisa de coluna label")
+  feature_names <- setdiff(names(data), "label")
+  features <- data[, feature_names, drop = FALSE]
+  if (!all(vapply(features, is.numeric, logical(1)))) stop("features precisam ser numericas")
+  results <- compare_baselines(features, data$label)
+  print(results)
+  write_baseline_table(results)
+}

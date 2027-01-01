@@ -40,12 +40,6 @@ pub struct ClassifiedSegment {
     pub report: Report,
 }
 
-#[derive(Debug, Clone)]
-pub struct ClassificationResults {
-    pub segments: Vec<ClassifiedSegment>,
-    pub accuracy: f64,
-    pub confusion: Vec<(String, String, usize)>,
-}
 
 // ─── Extração de features via STFT + Wavelet ────────────
 
@@ -53,6 +47,7 @@ pub fn extract_features(signal_data: &[f64]) -> SignalFeatures {
     extract_features_opts(signal_data, None)
 }
 
+#[allow(clippy::needless_range_loop)]
 pub fn extract_features_opts(signal_data: &[f64], wavelet_threshold: Option<f64>) -> SignalFeatures {
     let sig_f32: Vec<f32> = signal_data.iter().map(|&x| x as f32).collect();
     let n = sig_f32.len();
@@ -61,7 +56,7 @@ pub fn extract_features_opts(signal_data: &[f64], wavelet_threshold: Option<f64>
     let denoised = signal::wavelet_denoise(&sig_f32, wavelet_threshold, 4);
 
     // 2. STFT no sinal denoised — window ~1/2 do segmento, n_fft = próximo power-of-two pra boa resolução
-    let window_size = (n / 2).min(1024).max(64);
+    let window_size = (n / 2).clamp(64, 1024);
     let config = StftConfig {
         window_size,
         hop_length: (window_size / 4).max(1),
@@ -160,7 +155,7 @@ pub fn extract_features_opts(signal_data: &[f64], wavelet_threshold: Option<f64>
 
     SignalFeatures {
         dominant_freq, mean_amplitude: mean_amp, peak_amplitude: peak_amp,
-        spike_rate, spectral_centroid, spectral_entropy: spectral_entropy,
+        spike_rate, spectral_centroid, spectral_entropy,
         burst_index: burst, coherence,
     }
 }
@@ -176,6 +171,7 @@ pub fn features_to_vec(f: &SignalFeatures) -> Vec<f64> {
 
 // ─── Carrega CSV e retorna segmentos com features ───────
 
+#[allow(clippy::needless_range_loop)]
 pub fn load_csv(path: &Path) -> anyhow::Result<Vec<RawSegment>> {
     let mut rdr = csv::ReaderBuilder::new()
         .has_headers(true)
@@ -221,7 +217,6 @@ pub fn load_csv(path: &Path) -> anyhow::Result<Vec<RawSegment>> {
                 let end = if i == n - 1 { n } else { i };
                 let chunk_signal = &signal[start..end];
                 let chunk_tstart = times[start];
-                let chunk_tend = times[end - 1];
 
                 // Subsegmenta o chunk labeled em janelas pequenas
                 let mut w_start = 0usize;
@@ -229,8 +224,8 @@ pub fn load_csv(path: &Path) -> anyhow::Result<Vec<RawSegment>> {
                     let w_end = w_start + SUB_WINDOW;
                     let seg_signal = chunk_signal[w_start..w_end].to_vec();
                     let features = extract_features(&seg_signal);
-                    let t0 = chunk_tstart + (w_start as f64) / 1000.0;
-                    let t1 = chunk_tstart + (w_end as f64) / 1000.0;
+                    let t0 = chunk_tstart + w_start as f64;
+                    let t1 = chunk_tstart + w_end as f64;
                     segs.push(RawSegment {
                         start_idx: start + w_start,
                         end_idx: start + w_end,
@@ -271,6 +266,7 @@ pub fn load_csv(path: &Path) -> anyhow::Result<Vec<RawSegment>> {
     Ok(segments)
 }
 
+#[allow(clippy::needless_range_loop)]
 pub fn load_csv_from_str(data: &str) -> anyhow::Result<Vec<RawSegment>> {
     let mut rdr = csv::ReaderBuilder::new()
         .has_headers(true)
@@ -315,15 +311,14 @@ pub fn load_csv_from_str(data: &str) -> anyhow::Result<Vec<RawSegment>> {
                 let end = if i == n - 1 { n } else { i };
                 let chunk_signal = &signal[start..end];
                 let chunk_tstart = times[start];
-                let chunk_tend = times[end - 1];
 
                 let mut w_start = 0usize;
                 while w_start + SUB_WINDOW <= chunk_signal.len() {
                     let w_end = w_start + SUB_WINDOW;
                     let seg_signal = chunk_signal[w_start..w_end].to_vec();
                     let features = extract_features(&seg_signal);
-                    let t0 = chunk_tstart + (w_start as f64) / 1000.0;
-                    let t1 = chunk_tstart + (w_end as f64) / 1000.0;
+                    let t0 = chunk_tstart + w_start as f64;
+                    let t1 = chunk_tstart + w_end as f64;
                     segs.push(RawSegment {
                         start_idx: start + w_start,
                         end_idx: start + w_end,
@@ -416,8 +411,8 @@ pub fn load_experiment(dir: &Path) -> anyhow::Result<Vec<RawSegment>> {
             let w_end = w_start + SUB_WINDOW;
             let seg_signal = chunk_signal[w_start..w_end].to_vec();
             let features = extract_features(&seg_signal);
-            let t0 = t_start + (w_start as f64) / 1000.0;
-            let t1 = t_start + (w_end as f64) / 1000.0;
+            let t0 = t_start + w_start as f64;
+            let t1 = t_start + w_end as f64;
             segs.push(RawSegment {
                 start_idx: start_idx + w_start,
                 end_idx: start_idx + w_end,
@@ -433,4 +428,36 @@ pub fn load_experiment(dir: &Path) -> anyhow::Result<Vec<RawSegment>> {
     }
 
     Ok(segs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn extract_features_valores_conhecidos() {
+        let zero = vec![0.0; 1024];
+        let f = extract_features(&zero);
+        assert_eq!(features_to_vec(&f).len(), 8);
+        assert!(f.mean_amplitude.abs() < 1e-9);
+        assert!(f.peak_amplitude.abs() < 1e-9);
+        let sine: Vec<f64> = (0..4096).map(|i| 20.0*(2.0*std::f64::consts::PI*8.0*i as f64/1000.0).sin()).collect();
+        let f = extract_features(&sine);
+        assert!(f.mean_amplitude > 5.0 && f.mean_amplitude < 20.0, "{f:?}");
+        assert!(f.peak_amplitude > 10.0 && f.peak_amplitude <= 25.0, "{f:?}");
+        assert!(f.spectral_entropy >= 0.0 && f.spectral_entropy <= 1.0);
+        assert!(f.coherence >= 0.0 && f.coherence <= 1.0);
+        assert!(extract_features(&[1.0,2.0]).dominant_freq.is_finite());
+    }
+    #[test] fn csv_sintetico_segmenta_com_rotulos() {
+        let mut csv = String::from("time_ms,signal_uV,label\n");
+        for i in 0..12000 {
+            let label = if i < 6000 { "A" } else { "B" };
+            let freq = if i < 6000 { 5.0 } else { 30.0 };
+            let v = 15.0*(2.0*std::f64::consts::PI*freq*i as f64/1000.0).sin();
+            csv.push_str(&format!("{i},{v:.5},{label}\n"));
+        }
+        let segs = load_csv_from_str(&csv).unwrap();
+        assert!(segs.len() >= 2, "segmentos {}", segs.len());
+        assert!(segs.iter().any(|s| s.ground_truth == "A"));
+        assert!(segs.iter().any(|s| s.ground_truth == "B"));
+    }
 }

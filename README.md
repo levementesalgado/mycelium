@@ -10,13 +10,16 @@ fungos micorrízicos arbusculares — AMF).
 ## Rápido
 
 ```bash
-# CLI — classificar sinais sintéticos
-cargo run --release -- --csv dados_test/sinais_timecourse.csv
+# Swing Metal, um comando
+./run.sh
 
-# GUI — interface interativa
-cargo run --release
+# Screenshot headless
+./run.sh screenshot docs/amostras/swing-metal.png
 
-# R — gerar sinais sintéticos + imagens STFT/wavelet
+# CLI, SVM RBF com cost e gamma reais
+cargo run --release -- train --csv dados_test/sinais_timecourse.csv --mode svm --cost 10 --gamma 0.05
+
+# R, gerar sinais sinteticos e imagens STFT/wavelet
 Rscript R/generate_signals.R
 ```
 
@@ -41,7 +44,7 @@ Eletrodos IrOx → INA118 (6000×) → ADC 16-bit → USB
 ┌──────────────────────────────────┐
 │  CLASSIFICAÇÃO (Rust)            │
 │                                  │
-│  4 modos (selecionáveis na GUI): │
+│  5 modos (selecionaveis na Swing): │
 │  • Clássico: RidgeClassifier     │
 │  • Reservoir: ESN + Ridge        │
 │  • CNN: ESN states → Conv2d      │
@@ -54,26 +57,28 @@ Eletrodos IrOx → INA118 (6000×) → ADC 16-bit → USB
 ```
 mycelium-net/
 ├── src/
-│   ├── main.rs          # CLI (--csv) + GUI (eframe)
+│   ├── main.rs          # CLI train/predict/export/gui/bench/acquire/mqtt
 │   ├── signal/mod.rs    # STFT + wavelet denoising (rustfft, db4 hand-rolled)
 │   ├── classify.rs      # Feature extraction (8 features) + segmentação CSV + load_csv_from_str
 │   ├── learn.rs         # RidgeClassifier + RandomForest (ridge regression + softmax)
 │   ├── rc/mod.rs        # Echo State Network (leaky integrator, candle)
 │   ├── cnn/mod.rs       # CNN readout forward + train (candle-nn, Dropout opcional)
 │   ├── interpret/mod.rs # Report generator (descritivo, sem classes hardcoded)
-│   └── gui/
-│       ├── mod.rs       # GUI principal (egui 0.34, drag-drop, shortcuts, URL, CV)
-│       ├── params.rs    # AllParams + Config (tema persistido)
-│       └── pipeline.rs  # Diagrama visual clicável (4 estágios)
+│   ├── acquisition.rs   # serial opcional e mock deterministico
+│   ├── logging.rs       # HDF5 opcional com fallback JSONL declarado
+│   ├── mqtt.rs          # MQTT 3.1.1 QoS 0
+│   └── bench.rs         # benchmark sintetico rotulado
+├── swing/
+│   └── MyceliumSwing.java # Swing Metal, visualizacoes cientificas
 ├── R/
 │   ├── generate_signals.R     # Gera 8 classes sintéticas + PNGs STFT/wavelet
 │   ├── process_experiment.R   # Processa CSV real → PNGs + clean CSV + relatório
 │   ├── signal_analysis.R      # R&D: STFT, wavelet, ensemble averaging, RF, ARIMA
 │   └── ml_baselines.R         # SVM + RandomForest (baseline para paper)
-├── dados/               # Sinais sintéticos (gerados por generate_signals.R)
-├── dados_test/          # Cópia de dados/ para testes na GUI
+├── dados/               # Saidas locais e sinteticas, diretorio versionado com .gitkeep
+├── dados_test/          # Cópia de dados/ para testes Swing
 ├── dados_real/          # Coloque CSVs reais aqui (vazio inicialmente)
-└── Cargo.toml           # Dependências: candle-core, eframe, rustfft, ...
+└── Cargo.toml           # Dependências: candle-core, rustfft, Swing Metal, ...
 ```
 
 ## Pré-requisitos
@@ -83,7 +88,7 @@ mycelium-net/
 cargo build --release
 ```
 
-Dependências principais: `candle-core`/`candle-nn` para tensores, `eframe`/`egui` para GUI,
+Dependencias principais: `candle-core`/`candle-nn` para tensores, Java Swing Metal para GUI,
 `rustfft` para STFT, `csv` para parsing, `image` para carregar PNGs.
 
 ### R (≥ 4.0) — para gerar sinais sintéticos e processar experimentos
@@ -105,20 +110,15 @@ cargo run --release -- --csv dados_test/sinais_timecourse.csv --mode cnn --leak 
 Carrega o CSV, extrai features (STFT + wavelet), treina o modelo selecionado nos segmentos
 com ground truth, e imprime acurácia + resultados por segmento.
 
-### GUI — exploração interativa
+### Swing Metal, exploracao interativa
 ```bash
-cargo run --release
+./run.sh
 ```
 
-Janela única com `CentralPanel`:
-- Barra superior: título, toggle tema ☀/🌙 (persistido em config.json), CSV carregado
-- Barra de ações: 📂 Teste, 📂 Real, 🖼 Imagens, campo URL + ⬇, combo modo (4 modos), 🏋 Treinar, 🛑 Stop, 🔄 Reset, ⏱ CV, 💾 Export CSV
-- Navegação horizontal do pipeline (4 estágios clicáveis — alternam modo automaticamente)
-- Coluna esquerda: plot do sinal, visualização de imagens, rotulagem de segmentos
-- Coluna direita: diagrama do pipeline, resultados da classificação, parâmetros (toggle ⚙)
-- Parâmetros organizados em grupos: Reservoir, STFT/Wavelet, CNN, ML, Training
-- Atalhos de teclado: Ctrl+O (abrir CSV), Ctrl+S (exportar CSV), Ctrl+L (focar input label)
-- Drag & drop: soltar CSV ou PNG na janela carrega automaticamente
+Abas de sinal e espectrograma, treino e resultados, imagem do fungo,
+aquisicao e IoT, benchmark e memoria. Sliders logaritmicos de SVM cost
+e gamma chamam o SVM Rust. Detalhe em `docs/modos-e-swing.md` e
+screenshot em `docs/amostras/swing-metal.png`.
 
 ### R — geração de sinais sintéticos
 ```bash
@@ -172,10 +172,10 @@ Rscript R/process_experiment.R --dir dados_real/
 | | K | 3 | Kernel size |
 | | lr | 1e-3 | Learning rate |
 | | dropout | 0.2 | Dropout rate |
-| ML | trees | 100 | Random Forest (R apenas) |
+| ML | trees | 50 | Random Forest Rust |
 | | depth | 10 | Max depth |
-| | C | 1.0 | SVM cost (R apenas) |
-| | γ | 0.1 | SVM gamma (R apenas) |
+| | C | 1.0 | SVM cost Rust e R |
+| | gamma | 0.1 | SVM gamma Rust e R |
 | | w_thresh | 0.5 | Wavelet threshold multiplier |
 | Training | epochs | 100 | Épocas |
 | | batch | 32 | Batch size |
@@ -188,11 +188,8 @@ Rscript R/process_experiment.R --dir dados_real/
 ### ✅ Funciona
 - **CLI**: `--csv` carrega CSV, extrai features, treina qualquer modo (Classical/Reservoir/CNN/RF)
 - **CLI**: argumentos `--leak`, `--lr`, `--epochs`, `--conv1`, `--conv2`, `--kernel`, `--wthresh`, `--dropout`
-- **GUI**: carregar CSVs (local, URL, drag & drop), visualizar sinais, rotular segmentos, treinar modelo, ver resultados
-- **GUI**: 4 modos de pipeline (clássico, reservoir/ESN, CNN, random forest) — todos treináveis via GUI
-- **GUI**: visualizar imagens PNG (STFT, wavelet, denoised)
-- **GUI**: pipeline diagram clicável — clicar no estágio alterna modo
-- **GUI**: tema escuro persistido (config.json), atalhos de teclado, export CSV, CV temporal, botão parar
+- **Swing Metal**: sinal, espectrograma, features, resultados, imagem, osciloscopio mock, aquisicao, MQTT e benchmark
+- **Swing Metal**: 5 modos treinaveis pelo nucleo Rust, com sliders SVM cost e gamma
 - **STFT**: magnitude spectrograma com Hann window
 - **Wavelet denoising**: DWT db4 multinível + soft threshold configurável + IDWT
 - **Ridge Classifier**: treinamento fechado (Gaussian elimination) + softmax
@@ -203,17 +200,19 @@ Rscript R/process_experiment.R --dir dados_real/
 - **R**: processamento de CSV experimental → PNGs + clean CSV + relatório
 - **R**: baselines SVM e RandomForest para comparação
 
-### ⚠️ Implementado mas não integrado
-- **SVM**: sliders de cost/gamma existem na GUI mas não afetam nada (SVM não implementado em Rust)
-- **ImageFeatures**: struct existe em `interpret/mod.rs` mas nunca populado com dados reais
-- **Pipeline diagram**: 4 estágios clicáveis (funcional)
+### Implementado nesta rodada
+- **SVM RBF em Rust**: SMO deterministico, cost e gamma da Swing e da CLI
+- **ImageFeatures**: PNG real com Otsu, largura, ramificacao aproximada e cor
+- **Serial**: feature `serial`, parser e mock testados, ADC real depende de hardware
+- **HDF5**: feature `hdf5-log`, fallback JSONL declarado sem biblioteca
+- **MQTT**: MQTT 3.1.1 QoS 0, publish e subscribe, sem TLS
+- **Testes e CI**: testes Rust e GitHub Actions com build, test, clippy e screenshot
 
-### ❌ Não implementado
-- Aquisição serial (Rust serialport)
-- Integração RC → CNN end-to-end (precisa de dados reais para validação)
-- Logging HDF5
-- Testes unitários
-- CI/CD
+### Nao provado ou impossivel aqui
+- ADC serial real, broker MQTT real e GPU CUDA sem hardware nesta VM
+- Foto microscopica real e dado experimental real sem arquivos do experimento
+- Artigo, experimento 30/60/90 dias e app mobile dependem de decisao e campo
+- Plugin `.so` nao implementado por ABI e seguranca sem contrato definido
 
 ## Protocolo experimental (3 fases)
 

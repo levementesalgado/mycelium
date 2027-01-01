@@ -1,219 +1,266 @@
-// ─── mycelium-net — GUI + CLI ───────────────────────────
-//
-// Modo normal: GUI interativa
-// Modo CLI:    mycelium-net --csv dados/denoised_timecourse.csv
-//
-// "Se você não entendeu a interface, ela está funcionando."
-//                              — Lelouch vi Britannia, UX designer
-//
-// né~ né~ pitch~ 🍄
-
-mod signal;
-mod rc;
+// mycelium-net: núcleo Rust científico e CLI.
+// Interface gráfica: Java Swing Metal em swing/MyceliumSwing.java.
+// Sem egui. Um comando: ./run.sh
+mod acquisition;
+mod bench;
+mod classify;
 mod cnn;
 mod interpret;
 mod learn;
-mod classify;
+mod logging;
+mod mqtt;
 mod pipeline;
 mod rag;
-mod gui;
+mod rc;
+mod signal;
 
-fn main() -> eframe::Result<()> {
-    let args: Vec<String> = std::env::args().collect();
+use acquisition::{MockSource, SampleSource};
+use pipeline::{Pipeline, PipelineMode};
+use std::path::{Path, PathBuf};
 
-    if args.len() > 1 && (args[1] == "--help" || args[1] == "-h") {
-        eprintln!("🍄 Mycelium-Net — Classificador de Sinais de Micélio");
-        eprintln!();
-        eprintln!("USO:");
-        eprintln!("  {}                          modo GUI (requer display)", args[0]);
-        eprintln!("  {} --csv <caminho>            modo CLI (classifica CSV)", args[0]);
-        eprintln!("  {} --csv <caminho> --mode classical|reservoir|cnn|rf", args[0]);
-        eprintln!("  {} --csv <caminho> --lambda 0.001 --n 100 --sr 0.9", args[0]);
-        eprintln!();
-        eprintln!("OPÇÕES:");
-        eprintln!("  --csv     <path>   CSV do sinal OU diretório de experimento");
-        eprintln!("  --mode    <str>    classical (STFT+Ridge), reservoir (ESN+Ridge), cnn, rf");
-        eprintln!("  --lambda  <f64>    regularização Ridge (default: 0.001)");
-        eprintln!("  --n       <int>    neurônios do reservoir (default: 100)");
-        eprintln!("  --sr      <f64>    raio espectral do reservoir (default: 0.9)");
-        eprintln!("  --leak    <f64>    leak rate do reservoir (default: 0.3)");
-        eprintln!("  --lr      <f64>    learning rate CNN (default: 0.001)");
-        eprintln!("  --epochs  <int>    épocas CNN (default: 50)");
-        eprintln!("  --conv1   <int>    canais conv1 (default: 32)");
-        eprintln!("  --conv2   <int>    canais conv2 (default: 64)");
-        eprintln!("  --kernel  <int>    tamanho kernel (default: 3)");
-        eprintln!("  --wthresh <f64>    wavelet threshold (default: 0.5)");
-        eprintln!("  --dropout <f64>    CNN dropout rate (default: 0.0)");
-        eprintln!("  --rag              explicação via LLM (Agnes AI cloud por padrão)");
-        eprintln!("  --rag-model <str>   modelo específico (ex: deepseek-r1:7b para Ollama local)");
-        eprintln!("  -h | --help        esta mensagem");
-        eprintln!("FORMATOS:");
-        eprintln!("  CSV:        time_ms,signal_uV,label (labels opcionais)");
-        eprintln!("  Experimento: dir/ com sinal.csv + labels.csv + imagens/");
-        eprintln!();
-        eprintln!("EXEMPLOS:");
-        eprintln!("  {} --csv dados_test/sinais_timecourse.csv", args[0]);
-        eprintln!("  {} --csv dados_test/experimento_001", args[0]);
-        eprintln!("  {} --csv dados_test/sinais_timecourse.csv --mode reservoir --lambda 0.0001", args[0]);
-        eprintln!("  {} --csv dados_test/experimento_001 --rag", args[0]);
-        eprintln!("  {} --csv dados_test/experimento_001 --rag --rag-model deepseek-r1:7b   (Ollama local)", args[0]);
-        return Ok(());
+fn arg_value(args: &[String], name: &str) -> Option<String> {
+    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
+}
+fn arg_f64(args: &[String], name: &str, default: f64) -> f64 {
+    arg_value(args, name).and_then(|v| v.parse().ok()).unwrap_or(default)
+}
+fn arg_usize(args: &[String], name: &str, default: usize) -> usize {
+    arg_value(args, name).and_then(|v| v.parse().ok()).unwrap_or(default)
+}
+fn mode_from(args: &[String]) -> PipelineMode {
+    match arg_value(args, "--mode").as_deref() {
+        Some("reservoir") => PipelineMode::Reservoir,
+        Some("cnn") => PipelineMode::Cnn,
+        Some("rf" | "random_forest" | "randomforest") => PipelineMode::RandomForest,
+        Some("svm") => PipelineMode::Svm,
+        _ => PipelineMode::Classical,
     }
-
-    // ── Modo CLI ──────────────────────────────────────
-    if args.len() > 1 && args[1] == "--csv" {
-        let path = match args.get(2) {
-            Some(p) => std::path::PathBuf::from(p),
-            None => {
-                eprintln!("Uso: {} --csv <caminho|dir> [--mode classical|reservoir|cnn|rf] [--lambda 0.001] [--n 100] [--sr 0.9]", args[0]);
-                eprintln!("CSVs/disponíveis em: dados/  dados_test/");
-                eprintln!("Se for diretório, carrega sinal.csv + labels.csv");
-                eprintln!("Modos: classical (STFT+Ridge, default), reservoir (ESN+Ridge), cnn (ESN+CNN), rf (Random Forest)");
-                return Ok(());
-            }
-        };
-
-        let mode = args.iter().position(|a| a == "--mode")
-            .and_then(|i| args.get(i + 1))
-            .map(|s| match s.as_str() {
-                "reservoir" => pipeline::PipelineMode::Reservoir,
-                "cnn" => pipeline::PipelineMode::Cnn,
-                "rf" | "random_forest" | "randomforest" => pipeline::PipelineMode::RandomForest,
-                _ => pipeline::PipelineMode::Classical,
-            })
-            .unwrap_or(pipeline::PipelineMode::Classical);
-
-        let n_res = args.iter().position(|a| a == "--n")
-            .and_then(|i| args.get(i + 1))
-            .and_then(|s| s.parse::<usize>().ok())
-            .unwrap_or(100);
-
-        let sr = args.iter().position(|a| a == "--sr")
-            .and_then(|i| args.get(i + 1))
-            .and_then(|s| s.parse::<f64>().ok())
-            .unwrap_or(0.9);
-
-                let leak = args.iter().position(|a| a == "--leak")
-                    .and_then(|i| args.get(i + 1))
-                    .and_then(|s| s.parse::<f64>().ok())
-                    .unwrap_or(0.3);
-
-                let ridge_lambda = args.iter().position(|a| a == "--lambda")
-                    .and_then(|i| args.get(i + 1))
-                    .and_then(|s| s.parse::<f64>().ok())
-                    .unwrap_or(0.001);
-
-                let cnn_lr = args.iter().position(|a| a == "--lr")
-                    .and_then(|i| args.get(i + 1))
-                    .and_then(|s| s.parse::<f64>().ok())
-                    .unwrap_or(0.001);
-
-                let cnn_epochs = args.iter().position(|a| a == "--epochs")
-                    .and_then(|i| args.get(i + 1))
-                    .and_then(|s| s.parse::<usize>().ok())
-                    .unwrap_or(50);
-
-                let conv1 = args.iter().position(|a| a == "--conv1")
-                    .and_then(|i| args.get(i + 1))
-                    .and_then(|s| s.parse::<usize>().ok())
-                    .unwrap_or(32);
-
-                let conv2 = args.iter().position(|a| a == "--conv2")
-                    .and_then(|i| args.get(i + 1))
-                    .and_then(|s| s.parse::<usize>().ok())
-                    .unwrap_or(64);
-
-                let kernel = args.iter().position(|a| a == "--kernel")
-                    .and_then(|i| args.get(i + 1))
-                    .and_then(|s| s.parse::<usize>().ok())
-                    .unwrap_or(3);
-
-                let wavelet_thr = args.iter().position(|a| a == "--wthresh")
-                    .and_then(|i| args.get(i + 1))
-                    .and_then(|s| s.parse::<f64>().ok())
-                    .unwrap_or(0.5);
-
-                let dropout = args.iter().position(|a| a == "--dropout")
-                    .and_then(|i| args.get(i + 1))
-                    .and_then(|s| s.parse::<f64>().ok())
-                    .unwrap_or(0.0);
-
-                let rag_model = args.iter().position(|a| a == "--rag-model")
-            .and_then(|i| args.get(i + 1))
-            .map(|s| s.as_str());
-        let use_rag = args.iter().any(|a| a == "--rag") || rag_model.is_some();
-
-        let raw_result = if path.is_dir() {
-            classify::load_experiment(&path)
-        } else {
-            classify::load_csv(&path)
-        };
-        match raw_result {
-            Ok(raw_segments) => {
-                let mut pipe = match mode {
-                    pipeline::PipelineMode::Classical => pipeline::Pipeline::classical(ridge_lambda),
-                    pipeline::PipelineMode::Reservoir => pipeline::Pipeline::reservoir(n_res, sr, leak, ridge_lambda),
-                    pipeline::PipelineMode::Cnn => pipeline::Pipeline::cnn(n_res, sr, leak, cnn_lr, cnn_epochs, conv1, conv2, kernel),
-                    pipeline::PipelineMode::RandomForest => pipeline::Pipeline::random_forest(50, 6),
-                };
-                pipe.wavelet_threshold = wavelet_thr;
-                pipe.cnn_dropout = dropout;
-                pipe.train(&raw_segments);
-
-                let segments = pipe.classify(&raw_segments);
-                let acc = pipe.accuracy(&segments);
-
-                // ── RAG: sumário via LLM ──────────────
-                let rag_summary = if use_rag {
-                    let client = match rag_model {
-                        Some(m) if m == "agnes" || m == "agnes-2.0-flash" => rag::new_agnes(),
-                        Some(m) => rag::LlmClient::new_ollama(Some(m)),
-                        None => rag::LlmClient::default(),
-                    };
-                    client.summarize(&segments, 0)
-                } else {
-                    None
-                };
-
-                println!("🍄 Mycelium-Net — Classificacao");
-                println!("{}", "─".repeat(60));
-                println!("Arquivo: {}", path.display());
-                println!("Modo: {}", pipe.summary());
-                println!("Segmentos: {} ({} classes)", segments.len(), pipe.classes.len());
-                println!("Acurácia: {:.1}%", acc * 100.0);
-                println!();
-                println!("── Resultados ──");
-                for seg in &segments {
-                    let mark = if seg.correct && !seg.ground_truth.is_empty() { "✓" } else { " " };
-                    println!("  {} [{:.1}s-{:.1}s] pred: {:<20} gt: {:<20} conf: {:.1}%",
-                        mark, seg.time_start / 1000.0, seg.time_end / 1000.0,
-                        seg.predicted_class, seg.ground_truth,
-                        seg.confidence * 100.0);
-                }
-                if use_rag {
-                    println!();
-                    match rag_summary {
-                        Some(ref text) => println!("🧠 {}", text),
-                        None => println!("⚠ LLM: indisponível (ollama rodando?)"),
-                    }
-                }
-            }
-            Err(e) => eprintln!("Erro: {}", e),
-        }
-        return Ok(());
-    }
-
-    // ── Modo GUI ──────────────────────────────────────
-    let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
-            .with_inner_size([1280.0, 800.0])
-            .with_title("Mycelium-Net — Configurador Nada Intuitivo"),
-        ..Default::default()
+}
+fn make_pipeline(args: &[String]) -> Pipeline {
+    let mut pipe = match mode_from(args) {
+        PipelineMode::Classical => Pipeline::classical(arg_f64(args, "--lambda", 0.001)),
+        PipelineMode::Reservoir => Pipeline::reservoir(
+            arg_usize(args, "--n", 100), arg_f64(args, "--sr", 0.9),
+            arg_f64(args, "--leak", 0.3), arg_f64(args, "--lambda", 0.001)),
+        PipelineMode::Cnn => Pipeline::cnn(
+            arg_usize(args, "--n", 100), arg_f64(args, "--sr", 0.9), arg_f64(args, "--leak", 0.3),
+            arg_f64(args, "--lr", 0.001), arg_usize(args, "--epochs", 50),
+            arg_usize(args, "--conv1", 32), arg_usize(args, "--conv2", 64), arg_usize(args, "--kernel", 3)),
+        PipelineMode::RandomForest => Pipeline::random_forest(
+            arg_usize(args, "--trees", 50), arg_usize(args, "--depth", 6)),
+        PipelineMode::Svm => Pipeline::svm(arg_f64(args, "--cost", 1.0), arg_f64(args, "--gamma", 0.1)),
     };
-
-    eframe::run_native(
-        "mycelium-net",
-        options,
-        Box::new(|_cc| Ok(Box::new(gui::MyceliumGui::new()))),
-    )
+    pipe.wavelet_threshold = arg_f64(args, "--wthresh", 0.5);
+    pipe.cnn_dropout = arg_f64(args, "--dropout", 0.0);
+    pipe
+}
+fn load(path: &Path) -> anyhow::Result<Vec<classify::RawSegment>> {
+    if path.as_os_str() == "-" {
+        use std::io::Read;
+        let mut data = String::new();
+        std::io::stdin().read_to_string(&mut data)?;
+        classify::load_csv_from_str(&data)
+    } else if path.is_dir() { classify::load_experiment(path) } else { classify::load_csv(path) }
+}
+fn export_csv(path: &Path, segments: &[classify::ClassifiedSegment]) -> anyhow::Result<()> {
+    let mut w = csv::Writer::from_path(path)?;
+    w.write_record(["time_start_ms", "time_end_ms", "predicted_class", "ground_truth", "confidence", "correct"])?;
+    for s in segments {
+        w.write_record([s.time_start.to_string(), s.time_end.to_string(), s.predicted_class.clone(),
+            s.ground_truth.clone(), s.confidence.to_string(), s.correct.to_string()])?;
+    }
+    w.flush()?; Ok(())
+}
+fn print_results(path: &Path, pipe: &Pipeline, segments: &[classify::ClassifiedSegment]) {
+    println!("Mycelium-Net classificacao");
+    println!("Arquivo: {}", path.display());
+    println!("Modo: {}", pipe.summary());
+    println!("Segmentos: {} ({} classes)", segments.len(), pipe.classes.len());
+    println!("Acuracia: {:.1}%", pipe.accuracy(segments) * 100.0);
+    for seg in segments {
+        println!("  [{:.1}s-{:.1}s] pred: {:<24} gt: {:<24} conf: {:.1}%  {}",
+            seg.time_start / 1000.0, seg.time_end / 1000.0,
+            seg.predicted_class, seg.ground_truth, seg.confidence * 100.0,
+            seg.report.observations.first().cloned().unwrap_or_default());
+    }
+    if let Some(first) = segments.first() {
+        println!("Relatorio: {} ({:.1}%) {}", first.report.class_label,
+            first.report.confidence * 100.0, first.report.summary);
+    }
+}
+fn run_classify(args: &[String], csv_path: &Path) -> anyhow::Result<()> {
+    let raw = load(csv_path)?;
+    anyhow::ensure!(!raw.is_empty(), "nenhum segmento carregado de {}", csv_path.display());
+    let mut pipe = make_pipeline(args);
+    if args.iter().any(|a| a == "--cv") {
+        let accs = pipe.temporal_cv(&raw, arg_usize(args, "--folds", 5));
+        println!("CV temporal: {:?}", accs);
+        pipe = make_pipeline(args);
+    }
+    pipe.train(&raw);
+    anyhow::ensure!(pipe.trained, "treino falhou, confira rotulos e quantidade de segmentos");
+    let input_path = arg_value(args, "--input").map(PathBuf::from);
+    let (shown_path, classified) = if let Some(input) = input_path {
+        let input_raw = load(&input)?;
+        let classified = pipe.classify(&input_raw);
+        (input, classified)
+    } else {
+        (csv_path.to_path_buf(), pipe.classify(&raw))
+    };
+    print_results(&shown_path, &pipe, &classified);
+    if let Some(out) = arg_value(args, "--export") {
+        export_csv(Path::new(&out), &classified)?;
+        println!("Exportado: {out}");
+    }
+    if let Some(out) = arg_value(args, "--model-out") {
+        let summary = serde_json::json!({
+            "mode": pipe.summary(), "classes": pipe.classes, "trained": pipe.trained,
+            "accuracy_train_or_input": pipe.accuracy(&classified),
+            "svm_cost": pipe.svm_cost, "svm_gamma": pipe.svm_gamma,
+            "note": "resumo auditavel, pesos completos ainda nao serializados"
+        });
+        std::fs::write(&out, serde_json::to_string_pretty(&summary)?)?;
+        println!("Resumo do modelo: {out}");
+    }
+    if args.iter().any(|a| a == "--rag") || arg_value(args, "--rag-model").is_some() {
+        let client = match arg_value(args, "--rag-model").as_deref() {
+            Some("agnes" | "agnes-2.0-flash") => rag::new_agnes(),
+            Some(model) => rag::LlmClient::new_ollama(Some(model)),
+            None => rag::LlmClient::default(),
+        };
+        match client.summarize(&classified, 0) {
+            Some(text) => println!("LLM: {text}"),
+            None => println!("LLM indisponivel"),
+        }
+    }
+    Ok(())
+}
+fn launch_swing(args: &[String]) -> anyhow::Result<()> {
+    let root = std::env::current_dir()?;
+    let java = std::env::var("JAVA").unwrap_or_else(|_| "java".into());
+    let source = root.join("swing/MyceliumSwing.java");
+    anyhow::ensure!(source.exists(), "Swing nao encontrado em {}", source.display());
+    let mut cmd = std::process::Command::new(java);
+    cmd.arg(&source).args(&args[1..]);
+    let status = cmd.status()?;
+    anyhow::ensure!(status.success(), "Swing terminou com {status}");
+    Ok(())
+}
+fn help() {
+    println!("Mycelium-Net");
+    println!("  ./run.sh                         Swing Metal, um comando");
+    println!("  mycelium-net gui                 Swing Metal");
+    println!("  mycelium-net train --csv X [--mode classical|reservoir|cnn|rf|svm] [--export out.csv] [--model-out modelo.json]");
+    println!("  mycelium-net predict --csv treino.csv --input novo.csv [--mode svm --cost 10 --gamma 0.05]");
+    println!("  mycelium-net export --csv X --export out.csv");
+    println!("  mycelium-net --csv X             compatibilidade antiga");
+    println!("  mycelium-net bench [--reps 4] [--export docs/benchmark-sintetico.md]");
+    println!("  mycelium-net acquire --mock --samples 4000 --export dados/sintetico.csv [--label Vegetativo] [--log experimento.h5]");
+    println!("  mycelium-net acquire --port /dev/ttyUSB0 --baud 115200 --samples 4000 --export dados/serial.csv  (feature serial)");
+    println!("  mycelium-net image-features --png imagem.png");
+    println!("  mycelium-net mqtt-publish --host localhost --port 1883 --topic micelio/sinal --payload 42");
+    println!("  mycelium-net mqtt-subscribe --host localhost --port 1883 --topic micelio/sinal");
+}
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("Erro: {e:#}");
+        std::process::exit(1);
+    }
+}
+fn run() -> anyhow::Result<()> {
+    let args: Vec<String> = std::env::args().collect();
+    let cmd = args.get(1).map(String::as_str).unwrap_or("gui");
+    match cmd {
+        "-h" | "--help" | "help" => { help(); Ok(()) }
+        "gui" | "swing" => launch_swing(&args),
+        "--csv" => {
+            let path = args.get(2).ok_or_else(|| anyhow::anyhow!("uso: --csv caminho"))?;
+            run_classify(&args, Path::new(path))
+        }
+        "train" | "predict" | "export" => {
+            let path = arg_value(&args, "--csv").ok_or_else(|| anyhow::anyhow!("uso: {cmd} --csv caminho"))?;
+            if cmd == "export" && arg_value(&args, "--export").is_none() {
+                anyhow::bail!("export exige --export arquivo.csv");
+            }
+            run_classify(&args, Path::new(&path))
+        }
+        "serial-list" => {
+            #[cfg(feature = "serial")]
+            {
+                for port in acquisition::SerialSource::available_ports()? { println!("{port}"); }
+                Ok(())
+            }
+            #[cfg(not(feature = "serial"))]
+            { anyhow::bail!("compile com --features serial") }
+        }
+        "bench" => {
+            let report = bench::run_benchmark(arg_usize(&args, "--reps", 4));
+            println!("{report}");
+            if let Some(out) = arg_value(&args, "--export") { std::fs::write(out, report)?; }
+            Ok(())
+        }
+        "acquire" => {
+            let samples_n = arg_usize(&args, "--samples", 4000);
+            let rate = arg_f64(&args, "--sample-rate", 1000.0);
+            let samples = if let Some(port) = arg_value(&args, "--port") {
+                #[cfg(feature = "serial")]
+                {
+                    let mut source = acquisition::SerialSource::open(&port, arg_usize(&args, "--baud", 115200) as u32, rate)?;
+                    source.read_n(samples_n)?
+                }
+                #[cfg(not(feature = "serial"))]
+                {
+                    anyhow::bail!("porta {port} pede compilacao com --features serial");
+                }
+            } else {
+                MockSource::new(rate).read_n(samples_n)?
+            };
+            let label = arg_value(&args, "--label").unwrap_or_else(|| "Sintetico".into());
+            if let Some(out) = arg_value(&args, "--export") {
+                acquisition::write_samples_csv(Path::new(&out), &samples, &label)?;
+                println!("Exportado: {out} ({} amostras)", samples.len());
+            }
+            if let Some(log) = arg_value(&args, "--log") {
+                let result = logging::write_experiment_log(Path::new(&log), &samples, &label)?;
+                println!("Log {}: {} ({} amostras)", result.format, result.path.display(), result.samples);
+            }
+            if arg_value(&args, "--export").is_none() && arg_value(&args, "--log").is_none() {
+                for s in &samples { println!("{},{}", s.time_ms, s.signal_uv); }
+            }
+            Ok(())
+        }
+        "image-features" => {
+            let path = arg_value(&args, "--png").ok_or_else(|| anyhow::anyhow!("uso: image-features --png imagem.png"))?;
+            let f = interpret::image_features_from_png(Path::new(&path))?;
+            println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+                "mycelium_density": f.mycelium_density,
+                "hyphal_width_px": f.hyphal_width,
+                "branching_frequency_per_1000px": f.branching_frequency,
+                "color_variance": f.color_variance
+            }))?);
+            Ok(())
+        }
+        "mqtt-publish" => {
+            let host = arg_value(&args, "--host").unwrap_or_else(|| "localhost".into());
+            let port = arg_usize(&args, "--port", 1883) as u16;
+            let topic = arg_value(&args, "--topic").unwrap_or_else(|| "micelio/sinal".into());
+            let payload = arg_value(&args, "--payload").unwrap_or_default();
+            let mut client = mqtt::MqttClient::connect(&host, port, "mycelium-net")?;
+            client.publish(&topic, payload.as_bytes())?;
+            client.disconnect();
+            println!("MQTT publicado em {topic}");
+            Ok(())
+        }
+        "mqtt-subscribe" => {
+            let host = arg_value(&args, "--host").unwrap_or_else(|| "localhost".into());
+            let port = arg_usize(&args, "--port", 1883) as u16;
+            let topic = arg_value(&args, "--topic").unwrap_or_else(|| "micelio/sinal".into());
+            let mut client = mqtt::MqttClient::connect(&host, port, "mycelium-net-sub")?;
+            let (topic, payload) = client.subscribe_one(&topic)?;
+            println!("{topic}: {}", String::from_utf8_lossy(&payload));
+            client.disconnect();
+            Ok(())
+        }
+        other => anyhow::bail!("comando desconhecido: {other}. Use --help"),
+    }
 }

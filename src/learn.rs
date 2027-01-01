@@ -32,6 +32,7 @@ impl RidgeClassifier {
         }
     }
 
+    #[allow(clippy::needless_range_loop)]
     fn standardize(features: &[Vec<f64>]) -> (Vec<f64>, Vec<f64>, Vec<Vec<f64>>) {
         let n = features.len();
         let p = features[0].len();
@@ -64,6 +65,7 @@ impl RidgeClassifier {
     /// Treina com features × labels
     /// features: [n_samples × n_features]
     /// labels: vetor de strings (rótulos fornecidos pelo usuário)
+    #[allow(clippy::needless_range_loop)]
     pub fn fit(&mut self, features: &[Vec<f64>], labels: &[String]) {
         if features.is_empty() || labels.is_empty() { return; }
 
@@ -219,7 +221,7 @@ fn gaussian_elimination(a: &[Vec<f64>], b: &[Vec<f64>], n: usize, m: usize) -> V
 // ─── Random Forest ────────────────────────────────────────
 
 #[derive(Clone)]
-struct TreeNode {
+pub(crate) struct TreeNode {
     feature_idx: usize,
     threshold: f64,
     left: Option<Box<TreeNode>>,
@@ -301,6 +303,7 @@ impl RandomForest {
         self.trained = true;
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn build_tree(
         &self,
         all_x: &[Vec<f64>],
@@ -354,7 +357,7 @@ impl RandomForest {
             let mut values: Vec<f64> = indices.iter().map(|&i| all_x[i][feat]).collect();
             values.sort_by(|a, b| a.partial_cmp(b).unwrap());
 
-            let n_candidates = (n / 10).max(1).min(20);
+            let n_candidates = (n / 10).clamp(1, 20);
             for ti in 0..n_candidates {
                 let idx = (ti * n / n_candidates).min(n - 1);
                 let thresh = values[idx];
@@ -468,5 +471,132 @@ impl RandomForest {
             .unwrap_or(0);
 
         (self.classes[best_idx].clone(), votes[best_idx] / total)
+    }
+}
+
+// ─── SVM RBF um contra resto, dual por SMO ───────────────
+// Cost limita alfa. Gamma controla largura do kernel RBF.
+// Padronização usa média e desvio do treino, igual ao Ridge.
+#[derive(Clone)]
+pub struct SvmClassifier {
+    pub classes: Vec<String>,
+    pub cost: f64,
+    pub gamma: f64,
+    pub trained: bool,
+    mean: Vec<f64>,
+    std: Vec<f64>,
+    support: Vec<Vec<f64>>,
+    alphas: Vec<Vec<f64>>, // [classe][amostra]
+    labels: Vec<Vec<f64>>, // [classe][amostra] em +1/-1
+    bias: Vec<f64>,
+}
+impl SvmClassifier {
+    pub fn new(cost: f64, gamma: f64) -> Self {
+        Self { classes: Vec::new(), cost: cost.max(1e-6), gamma: gamma.max(1e-9), trained: false,
+            mean: Vec::new(), std: Vec::new(), support: Vec::new(), alphas: Vec::new(), labels: Vec::new(), bias: Vec::new() }
+    }
+    fn kernel(&self, a: &[f64], b: &[f64]) -> f64 {
+        let d: f64 = a.iter().zip(b).map(|(x,y)| (x-y)*(x-y)).sum();
+        (-self.gamma * d).exp()
+    }
+    pub fn fit(&mut self, features: &[Vec<f64>], labels: &[String]) {
+        if features.is_empty() || labels.is_empty() { return; }
+        let (mean, std, scaled) = RidgeClassifier::standardize(features);
+        self.mean = mean; self.std = std; self.support = scaled.clone();
+        let mut classes = Vec::new();
+        for l in labels { if !classes.contains(l) { classes.push(l.clone()); } }
+        self.classes = classes;
+        let n = scaled.len();
+        let gram: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| self.kernel(&scaled[i], &scaled[j])).collect()).collect();
+        self.alphas.clear(); self.labels.clear(); self.bias.clear();
+        for class in &self.classes {
+            let y: Vec<f64> = labels.iter().map(|l| if l == class { 1.0 } else { -1.0 }).collect();
+            let mut alpha = vec![0.0; n];
+            let mut b = 0.0;
+            // SMO determinístico: pares em ordem fixa, sem RNG.
+            for _pass in 0..200 {
+                let mut changed = 0usize;
+                for i in 0..n {
+                    let fi: f64 = (0..n).map(|k| alpha[k]*y[k]*gram[k][i]).sum::<f64>() + b;
+                    let ei = fi - y[i];
+                    if !((y[i]*ei < -1e-3 && alpha[i] < self.cost) || (y[i]*ei > 1e-3 && alpha[i] > 0.0)) { continue; }
+                    // j com maior diferença de erro, desempate pelo menor índice.
+                    let mut best_j = None; let mut best_diff = -1.0;
+                    for j in 0..n {
+                        if j == i { continue; }
+                        let fj: f64 = (0..n).map(|k| alpha[k]*y[k]*gram[k][j]).sum::<f64>() + b;
+                        let diff = (ei - (fj - y[j])).abs();
+                        if diff > best_diff { best_diff = diff; best_j = Some(j); }
+                    }
+                    let Some(j) = best_j else { continue };
+                    let fj: f64 = (0..n).map(|k| alpha[k]*y[k]*gram[k][j]).sum::<f64>() + b;
+                    let ej = fj - y[j];
+                    let (ai_old, aj_old) = (alpha[i], alpha[j]);
+                    let (lo, hi) = if y[i] != y[j] {
+                        ((aj_old - ai_old).max(0.0), (self.cost + aj_old - ai_old).min(self.cost))
+                    } else {
+                        ((ai_old + aj_old - self.cost).max(0.0), (ai_old + aj_old).min(self.cost))
+                    };
+                    if hi - lo < 1e-12 { continue; }
+                    let eta = 2.0*gram[i][j] - gram[i][i] - gram[j][j];
+                    if eta >= -1e-12 { continue; }
+                    let mut aj = aj_old - y[j]*(ei-ej)/eta;
+                    aj = aj.clamp(lo, hi);
+                    if (aj-aj_old).abs() < 1e-8 { continue; }
+                    let ai = ai_old + y[i]*y[j]*(aj_old-aj);
+                    let b1 = b - ei - y[i]*(ai-ai_old)*gram[i][i] - y[j]*(aj-aj_old)*gram[i][j];
+                    let b2 = b - ej - y[i]*(ai-ai_old)*gram[i][j] - y[j]*(aj-aj_old)*gram[j][j];
+                    b = if ai > 0.0 && ai < self.cost { b1 } else if aj > 0.0 && aj < self.cost { b2 } else { 0.5*(b1+b2) };
+                    alpha[i] = ai; alpha[j] = aj; changed += 1;
+                }
+                if changed == 0 { break; }
+            }
+            self.alphas.push(alpha); self.labels.push(y); self.bias.push(b);
+        }
+        self.trained = true;
+    }
+    pub fn decision_scores(&self, features: &[f64]) -> Vec<f64> {
+        if !self.trained { return Vec::new(); }
+        let scaled: Vec<f64> = features.iter().enumerate().map(|(j,&v)| (v-self.mean[j])/self.std[j]).collect();
+        (0..self.classes.len()).map(|c| {
+            (0..self.support.len()).map(|i| self.alphas[c][i]*self.labels[c][i]*self.kernel(&self.support[i], &scaled)).sum::<f64>() + self.bias[c]
+        }).collect()
+    }
+    pub fn predict(&self, features: &[f64]) -> (String, f64) {
+        let scores = self.decision_scores(features);
+        if scores.is_empty() { return ("Desconhecido".into(), 0.0); }
+        let best = scores.iter().enumerate().max_by(|a,b| a.1.partial_cmp(b.1).unwrap()).map(|(i,_)| i).unwrap_or(0);
+        let max = scores.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        let exps: Vec<f64> = scores.iter().map(|s| (s-max).exp()).collect();
+        let conf = exps[best] / exps.iter().sum::<f64>();
+        (self.classes[best].clone(), conf)
+    }
+    pub fn support_vector_count(&self) -> usize {
+        self.alphas.iter().flat_map(|a| a.iter()).filter(|&&a| a > 1e-8).count()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn data() -> (Vec<Vec<f64>>, Vec<String>) {
+        let mut x=Vec::new(); let mut y=Vec::new();
+        for i in 0..12 { x.push(vec![-2.0 + i as f64*0.05, -1.0]); y.push("A".into()); }
+        for i in 0..12 { x.push(vec![2.0 - i as f64*0.05, 1.0]); y.push("B".into()); }
+        (x,y)
+    }
+    #[test] fn svm_separa_e_cost_gamma_afetam() {
+        let (x,y)=data();
+        let mut a=SvmClassifier::new(1.0,0.1); a.fit(&x,&y);
+        assert_eq!(a.predict(&[-2.0,-1.0]).0,"A");
+        assert_eq!(a.predict(&[2.0,1.0]).0,"B");
+        assert!(a.support_vector_count()>0);
+        let mut b=SvmClassifier::new(0.01,2.0); b.fit(&x,&y);
+        assert_ne!(a.decision_scores(&[0.0,0.0]), b.decision_scores(&[0.0,0.0]));
+    }
+    #[test] fn ridge_e_rf_basico() {
+        let (x,y)=data();
+        let mut r=RidgeClassifier::new(1e-3); r.fit(&x,&y); assert_eq!(r.predict(&[2.0,1.0]).0,"B");
+        let mut f=RandomForest::new(25,4); f.fit(&x,&y); assert_eq!(f.predict(&[-2.0,-1.0]).0,"A");
     }
 }

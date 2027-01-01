@@ -166,6 +166,20 @@ gen_ruido <- function(n, fs, rep = 1) {
 
 # ─── Mapa de geradores ────────────────────────────────────
 
+# Catalogo canonico das 8 classes sinteticas. Rotulos ASCII nos CSVs
+# para nao quebrar ferramenta antiga. Nome bonito fica no catalogo.
+CLASS_CATALOG <- data.frame(
+    label = c("Vegetativo", "EstresseHidrico", "EstresseNutricional",
+              "RespostaLesao", "ComunicacaoMicelial", "Esporulacao",
+              "Senescencia", "RuidoInespecifico"),
+    nome = c("Vegetativo", "Estresse Hidrico", "Estresse Nutricional",
+             "Resposta a Lesao", "Comunicacao Micelial", "Esporulacao",
+             "Senescencia", "Ruido Inespecifico"),
+    sintetico = TRUE,
+    stringsAsFactors = FALSE
+)
+stopifnot(nrow(CLASS_CATALOG) == 8, !anyDuplicated(CLASS_CATALOG$label))
+
 GEN_MAP <- list(
     Vegetativo          = gen_vegetativo,
     EstresseHidrico     = gen_estresse_hidrico,
@@ -176,6 +190,9 @@ GEN_MAP <- list(
     Senescencia         = gen_senescencia,
     RuidoInespecifico   = gen_ruido
 )
+
+stopifnot(identical(names(GEN_MAP), CLASS_CATALOG$label))
+write.csv(CLASS_CATALOG, file.path(OUT_DIR, "catalogo_classes_sinteticas.csv"), row.names = FALSE)
 
 # ─── 1. Gera CSVs ─────────────────────────────────────────
 

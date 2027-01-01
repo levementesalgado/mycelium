@@ -7,8 +7,8 @@ pub struct RcCnnReadout {
     dropout: Option<Dropout>,
     fc: Linear,
     varmap: VarMap,
-    pub n_classes: usize,
-    pub grid: usize,
+    n_classes: usize,
+    grid: usize,
     conv2_ch: usize,
     after: usize,
 }
@@ -50,7 +50,7 @@ impl RcCnnReadout {
 
             for i in 0..n {
                 let logits = self.forward(&states[i])?;
-                let target = Tensor::new(&[targets[i] as u32], states[i].device())?;
+                let target = Tensor::new(&[targets[i]], states[i].device())?;
                 let loss_val = loss::cross_entropy(&logits, &target)?;
 
                 let grads = loss_val.backward()?;
@@ -67,6 +67,7 @@ impl RcCnnReadout {
     }
 
     pub fn predict(&self, logits: Tensor) -> anyhow::Result<usize> {
+        debug_assert!(self.grid > 0 && self.n_classes > 0);
         let data: Vec<f32> = logits.squeeze(0)?.to_vec1()?;
         let best = data.iter()
             .enumerate()
