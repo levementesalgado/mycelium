@@ -23,6 +23,11 @@ cargo run --release -- train --csv dados_test/sinais_timecourse.csv --mode svm -
 cargo run --release -- shiitake-eval --demo --window-s 3600
 cargo run --release -- shiitake-eval --csv contrato.csv --window-s 3600
 
+# Protocolo do monitor: evento lento, propagacao com nulo, fase 0, desenho e proveniencia
+cargo run --release -- protocolo-demo
+cargo run --release -- eventos-lentos --csv serie.csv --distance-cm 2
+cargo run --release -- proveniencia --arquivo bruto.csv
+
 # R, gerar sinais sinteticos e imagens STFT/wavelet
 Rscript R/generate_signals.R
 ```
@@ -222,6 +227,8 @@ Rscript R/process_experiment.R --dir dados_real/
 ## Protocolo experimental e sensor barato
 
 Ver `docs/correcoes-revisao.md`: fase 0 metrologia sem biologia, fase 1 fungo cultivavel, fase 2 estimulo cego, fase 3 microcosmo AMF, fase 4 campo piloto. AMF direto segue hipotese de pesquisa, nao sensor validado.
+
+Ver `docs/protocolo-monitor.md`: estudo do monitor de 2027-01-01 virado sistema, detector de evento lento com tabela de eventos, propagacao com nulo circular, fase 0 de eletrodo, vedacao e massa, desenho das 12 placas com poder e permutacao, Pleurotus como controle positivo, estimulo com sham identico, analise cega por hash e proveniencia SHA-256 do bruto. Aba Swing "Protocolo monitor" e comandos `protocolo-demo`, `eventos-lentos` e `proveniencia`.
 
 ## RAG opcional, fora do caminho cientifico
 

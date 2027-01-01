@@ -117,6 +117,7 @@ public class MyceliumSwing {
         tabs.addTab("Aquisicao e IoT", buildAcquisitionTab());
         tabs.addTab("Serie longa e microns", buildLongTab());
         tabs.addTab("Shiitake laboratorio", buildShiitakeTab());
+        tabs.addTab("Protocolo monitor", buildProtocoloTab());
         tabs.addTab("Benchmark e memoria", buildBenchTab());
         JPanel left = buildControls();
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, tabs);
@@ -337,6 +338,49 @@ public class MyceliumSwing {
         demo.addActionListener(e -> runCommand(List.of(rustBinary(), "shiitake-eval", "--demo", "--window-s", "3600")));
         controls.add(demo);
         controls.add(new JLabel("Demo sempre rotulado. CSV real entra pelo contrato acima."));
+        p.add(controls, BorderLayout.SOUTH);
+        return p;
+    }
+
+    JPanel buildProtocoloTab() {
+        JPanel p = new JPanel(new BorderLayout(8, 8));
+        p.setBackground(BG);
+        JPanel cards = new JPanel(new GridLayout(1, 4, 6, 0));
+        cards.setBackground(BG);
+        cards.add(modeCard("Evento lento", "minutos a horas", "baseline causal MAD"));
+        cards.add(modeCard("Propagacao", "atraso com nulo", "deslocamento circular"));
+        cards.add(modeCard("12 placas", "piloto de variancia", "4-4-4 ou 6-3-3"));
+        cards.add(modeCard("Proveniencia", "SHA-256 do bruto", "manifesto e cegamento"));
+        p.add(cards, BorderLayout.NORTH);
+        JTextArea text = new JTextArea(
+            "Protocolo do monitor de estudo, rodadas de 2027-01-01 das 03:16 as 11:16.\n\n" +
+            "Geometria manda: posicao, distancia do par, material, impedancia e referencia viajam com o CSV.\n" +
+            "Amplitude sozinha e geometria mais acoplamento, nao fisiologia.\n\n" +
+            "Detector: baseline por mediana causal, escala MAD do passado, histerese, duracao declarada,\n" +
+            "tabela de eventos com inicio, pico, fim, amplitude, largura, area e qualidade.\n" +
+            "Saturacao, lacuna e evento longo demais sao classe de artefato, nao silencio.\n\n" +
+            "Propagacao: pareamento entre canais com nulo por deslocamento circular.\n" +
+            "Frente de colonizacao e umidade comum tambem atrasam em ordem, atraso nao prova sinal viajando.\n\n" +
+            "Fase 0 antes de fungo: offset diferencial, impedancia de cada eletrodo e deriva em meio esteril.\n" +
+            "Vedacao identica, massa inicial e final, foto diaria, descarte de 12 a 24 h de transiente.\n" +
+            "Shiitake vivo nao tem assinatura publicada, Pleurotus e o controle positivo da cadeia.\n\n" +
+            "Estimulo com sham identico, mesmo LED, corrente, driver e calor, obturador opaco.\n" +
+            "Estimando e interacao viva contra controle, detector congelado, analise cega por hash.\n\n" +
+            "Bruto imutavel com manifesto SHA-256, metadado de sessao legivel, derivado reproduzivel.\n" +
+            "Nome de arquivo opaco, nunca condicao experimental.\n\n" +
+            "Comandos: mycelium-net protocolo-demo\n" +
+            "          mycelium-net eventos-lentos --csv serie.csv --distance-cm 2\n" +
+            "          mycelium-net proveniencia --arquivo bruto.csv");
+        text.setEditable(false); text.setLineWrap(true); text.setWrapStyleWord(true);
+        text.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+        p.add(titled(new JScrollPane(text), "Evento, propagacao, fase 0, desenho, sham e proveniencia"), BorderLayout.CENTER);
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        controls.setBackground(BG);
+        JButton demo = new JButton("Rodar protocolo-demo sintetico");
+        demo.setBackground(GOLD);
+        demo.addActionListener(e -> runCommand(List.of(rustBinary(), "protocolo-demo")));
+        controls.add(demo);
+        controls.add(new JLabel("Demo sempre rotulado. Nao prova comunicacao nem causa."));
         p.add(controls, BorderLayout.SOUTH);
         return p;
     }
