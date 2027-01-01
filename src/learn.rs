@@ -10,7 +10,8 @@
 //
 // kyun~ pitch~ (som de floresta crescendo)
 
-use rand::Rng;
+use rand::{Rng, SeedableRng};
+use rand::rngs::StdRng;
 
 // ─── RidgeClassifier ─────────────────────────────────────
 
@@ -278,7 +279,7 @@ impl RandomForest {
             label_ids.push(idx);
         }
 
-        let mut rng = rand::rng();
+        let mut rng = StdRng::seed_from_u64(42);
 
         for _ in 0..self.n_estimators {
             // Bootstrap sample

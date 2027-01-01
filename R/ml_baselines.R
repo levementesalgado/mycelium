@@ -79,7 +79,7 @@ compare_baselines <- function(features, labels, train_fraction = 0.7, seed = 42)
   set.seed(seed)
   labels <- as.factor(labels)
   train_idx <- unlist(lapply(split(seq_along(labels), labels), function(idx) {
-    sample(idx, size = max(1, floor(length(idx) * train_fraction)))
+    idx[sample.int(length(idx), size = max(1, floor(length(idx) * train_fraction)))]
   }))
   test_idx <- setdiff(seq_along(labels), train_idx)
   if (length(test_idx) == 0) stop("holdout vazio, aumente amostras por classe")
@@ -91,6 +91,7 @@ compare_baselines <- function(features, labels, train_fraction = 0.7, seed = 42)
     elapsed <- proc.time()[["elapsed"]] - started
     data.frame(modelo = name,
                acuracia_holdout = mean(predicted == test$label),
+               balanced_accuracy = mean(tapply(predicted == test$label, test$label, mean)),
                tempo_s = elapsed,
                n_treino = nrow(train), n_teste = nrow(test),
                stringsAsFactors = FALSE)

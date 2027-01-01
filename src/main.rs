@@ -8,6 +8,7 @@ mod cnn;
 mod interpret;
 mod learn;
 mod logging;
+mod longseries;
 mod mqtt;
 mod pipeline;
 mod rag;
@@ -51,6 +52,7 @@ fn make_pipeline(args: &[String]) -> Pipeline {
         PipelineMode::Svm => Pipeline::svm(arg_f64(args, "--cost", 1.0), arg_f64(args, "--gamma", 0.1)),
     };
     pipe.wavelet_threshold = arg_f64(args, "--wthresh", 0.5);
+    pipe.sample_rate_hz = arg_f64(args, "--sample-rate", 1000.0).max(0.001);
     pipe.cnn_dropout = arg_f64(args, "--dropout", 0.0);
     pipe
 }
@@ -160,6 +162,7 @@ fn help() {
     println!("  mycelium-net image-features --png imagem.png");
     println!("  mycelium-net mqtt-publish --host localhost --port 1883 --topic micelio/sinal --payload 42");
     println!("  mycelium-net mqtt-subscribe --host localhost --port 1883 --topic micelio/sinal");
+    println!("  mycelium-net analyze-long --csv serie.csv [--max-lag-s 3600] [--adc-bits 16 --full-scale-uv 3300000 --gain 1000]");
 }
 fn main() {
     if let Err(e) = run() {
@@ -259,6 +262,35 @@ fn run() -> anyhow::Result<()> {
             let (topic, payload) = client.subscribe_one(&topic)?;
             println!("{topic}: {}", String::from_utf8_lossy(&payload));
             client.disconnect();
+            Ok(())
+        }
+        "analyze-long" => {
+            let path = arg_value(&args, "--csv").ok_or_else(|| anyhow::anyhow!("uso: analyze-long --csv serie.csv"))?;
+            let mut rdr = csv::ReaderBuilder::new().has_headers(true).from_path(&path)?;
+            let headers: Vec<String> = rdr.headers()?.iter().map(|h| h.to_string()).collect();
+            anyhow::ensure!(headers.len() >= 2, "CSV precisa tempo e ao menos um canal");
+            let mut times = Vec::new();
+            let mut channels = vec![Vec::new(); headers.len() - 1];
+            for rec in rdr.records() {
+                let rec = rec?;
+                let vals: Vec<f64> = rec.iter().map(|v| v.trim().parse::<f64>()).collect::<Result<_,_>>()?;
+                anyhow::ensure!(vals.len() == headers.len() && vals.iter().all(|v| v.is_finite()), "CSV numerico finito esperado");
+                if let Some(last) = times.last() { anyhow::ensure!(vals[0] > *last, "tempo nao monotonico"); }
+                times.push(vals[0]);
+                for (i, v) in vals[1..].iter().enumerate() { channels[i].push(*v); }
+            }
+            let report = serde_json::json!({
+                "arquivo": path, "amostras": times.len(), "canais": channels.len(),
+                "duracao_s": times.last().copied().unwrap_or(0.0) - times.first().copied().unwrap_or(0.0),
+                "change_points": longseries::change_points(&times, &channels, arg_usize(&args, "--min-segment", 30), arg_usize(&args, "--max-points", 20)),
+                "eventos": longseries::events(&times, &channels, arg_f64(&args, "--k-sigma", 5.0), arg_f64(&args, "--min-duration-s", 0.0)),
+                "lead_lag": longseries::lead_lag(&times, &channels, arg_f64(&args, "--max-lag-s", 3600.0)),
+                "crescimento": {"distancia_um": arg_f64(&args, "--distance-um", 250.0), "velocidade_um_h": arg_f64(&args, "--speed-um-h", 180.0), "tempo_s": longseries::growth_time_s(arg_f64(&args, "--distance-um", 250.0), arg_f64(&args, "--speed-um-h", 180.0))},
+                "balanced_accuracy_exemplo": longseries::balanced_accuracy(&[], &[]),
+                "metrologia": longseries::metrology(arg_usize(&args, "--adc-bits", 16) as u32, arg_f64(&args, "--full-scale-uv", 3300000.0), arg_f64(&args, "--gain", 1000.0), arg_f64(&args, "--target-uv", 1.0)),
+                "aviso": "mudanca, evento e atraso sao descritivos. Nao provam comunicacao, linguagem ou causa."
+            });
+            println!("{}", serde_json::to_string_pretty(&report)?);
             Ok(())
         }
         other => anyhow::bail!("comando desconhecido: {other}. Use --help"),
