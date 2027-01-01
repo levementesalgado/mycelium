@@ -19,6 +19,10 @@ fungos micorrízicos arbusculares — AMF).
 # CLI, SVM RBF com cost e gamma reais
 cargo run --release -- train --csv dados_test/sinais_timecourse.csv --mode svm --cost 10 --gamma 0.05
 
+# Shiitake em laboratorio controlado, demo sintetico rotulado e contrato por colonia
+cargo run --release -- shiitake-eval --demo --window-s 3600
+cargo run --release -- shiitake-eval --csv contrato.csv --window-s 3600
+
 # R, gerar sinais sinteticos e imagens STFT/wavelet
 Rscript R/generate_signals.R
 ```
@@ -207,6 +211,7 @@ Rscript R/process_experiment.R --dir dados_real/
 - **HDF5**: feature `hdf5-log`, fallback JSONL declarado sem biblioteca
 - **MQTT**: MQTT 3.1.1 QoS 0, publish e subscribe, sem TLS
 - **Testes e CI**: testes Rust e GitHub Actions com build, test, clippy e screenshot
+- **Shiitake em laboratorio controlado**: contrato por colonia, features lentas e rapidas, Ridge, ESN ensemble, GP, HMM, CUSUM, Platt, conformal, ablacao e especificacao TCN/GRU sem treino DL fingido. Ver `docs/shiitake-in-vitro-ml-dl.md`
 
 ### Nao provado ou impossivel aqui
 - ADC serial real, broker MQTT real e GPU CUDA sem hardware nesta VM
