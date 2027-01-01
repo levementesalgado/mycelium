@@ -221,7 +221,7 @@ Rscript R/process_experiment.R --dir dados_real/
 
 ## Protocolo experimental e sensor barato
 
-Ver `docs/correcoes-revisao.md`: fase 0 metrologia sem biologia, fase 1 fungo cultivavel, fase 2 estimulo cego, fase 3 microcosmo AMF, fase 4 campo piloto. AMF direto segue hipotese de pesquisa, nao sensor validado. BOM Brasil de indice em 2027-01-01: bancada 1 canal R$ 532,98, campo piloto 2 canais R$ 2.135,01, validacao seria R$ 6.473,80, sem frete e sem estoque garantido.
+Ver `docs/correcoes-revisao.md`: fase 0 metrologia sem biologia, fase 1 fungo cultivavel, fase 2 estimulo cego, fase 3 microcosmo AMF, fase 4 campo piloto. AMF direto segue hipotese de pesquisa, nao sensor validado. BOM Brasil de indice em 2027-01-01: bancada 1 canal R$ 532,98, campo piloto 2 canais R$ 2.135,01, validacao seria R$ 6.473,80, sem frete e sem estoque garantido. BOM completa da primeira fase em Petri, 12 placas, 15 dias, cartao, bateria, gaiola, fios e checklist: `docs/bom-fase-petri-shiitake.md`.
 
 ## RAG opcional, fora do caminho cientifico
 

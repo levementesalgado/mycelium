@@ -161,6 +161,7 @@ Fase Petri, calibracao de mecanismo:
   mesmas janelas e metricas.
 - Saida da fase: ruido, deriva, impedancia basal, evento, lead-lag, optica e
   limiares candidatos travados antes do substrato.
+- Compra e checklist ponta a ponta: `docs/bom-fase-petri-shiitake.md`.
 
 Fase substrato, transferencia real controlada:
 
