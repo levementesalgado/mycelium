@@ -11,6 +11,7 @@ mod logging;
 mod longseries;
 mod mqtt;
 mod pipeline;
+mod protocolo;
 mod rag;
 mod rc;
 mod shiitake;
@@ -166,6 +167,9 @@ fn help() {
     println!("  mycelium-net analyze-long --csv serie.csv [--max-lag-s 3600] [--adc-bits 16 --full-scale-uv 3300000 --gain 1000]");
     println!("  mycelium-net shiitake-eval --csv contrato.csv [--window-s 3600] [--alpha 0.10]");
     println!("  mycelium-net shiitake-eval --demo [--window-s 3600]  (sintetico rotulado)");
+    println!("  mycelium-net protocolo-demo  (evento lento, propagacao com nulo, fase 0, desenho, sintetico)");
+    println!("  mycelium-net eventos-lentos --csv serie.csv [--distance-cm 2 --max-lag-s 900]");
+    println!("  mycelium-net proveniencia --arquivo bruto.csv  (SHA-256 para manifesto)");
 }
 fn main() {
     if let Err(e) = run() {
@@ -311,6 +315,65 @@ fn run() -> anyhow::Result<()> {
                 shiitake::evaluate_csv(Path::new(&path), &cfg)?
             };
             println!("{}", serde_json::to_string_pretty(&report)?);
+            Ok(())
+        }
+        "protocolo-demo" => {
+            println!("{}", serde_json::to_string_pretty(&protocolo::demo_report())?);
+            Ok(())
+        }
+        "eventos-lentos" => {
+            let path = arg_value(&args, "--csv").ok_or_else(|| anyhow::anyhow!("uso: eventos-lentos --csv serie.csv"))?;
+            let bytes = std::fs::read(&path)?;
+            let mut rdr = csv::ReaderBuilder::new().has_headers(true).from_path(&path)?;
+            let headers: Vec<String> = rdr.headers()?.iter().map(|h| h.to_string()).collect();
+            anyhow::ensure!(headers.len() >= 2, "CSV precisa tempo_s e ao menos um canal em microvolts");
+            let mut times = Vec::new();
+            let mut channels = vec![Vec::new(); headers.len() - 1];
+            for rec in rdr.records() {
+                let rec = rec?;
+                let vals: Vec<f64> = rec.iter().map(|v| v.trim().parse::<f64>()).collect::<Result<_,_>>()?;
+                anyhow::ensure!(vals.len() == headers.len() && vals.iter().all(|v| v.is_finite()), "CSV numerico finito esperado");
+                if let Some(last) = times.last() { anyhow::ensure!(vals[0] > *last, "tempo nao monotonico"); }
+                times.push(vals[0]);
+                for (i, v) in vals[1..].iter().enumerate() { channels[i].push(*v); }
+            }
+            let cfg = protocolo::DetectorConfig {
+                baseline_window_s: arg_f64(&args, "--baseline-window-s", 3600.0).max(60.0),
+                k_high: arg_f64(&args, "--k-high", 5.0).max(1.0),
+                k_low: arg_f64(&args, "--k-low", 2.0).max(0.5),
+                min_duration_s: arg_f64(&args, "--min-duration-s", 30.0).max(0.0),
+                max_duration_s: arg_f64(&args, "--max-duration-s", 3600.0).max(60.0),
+                refractory_s: arg_f64(&args, "--refractory-s", 300.0).max(0.0),
+                min_sigma_uv: arg_f64(&args, "--min-sigma-uv", 1.0).max(0.001),
+                saturation_uv: arg_f64(&args, "--saturation-uv", 0.0).max(0.0),
+            };
+            let events = protocolo::detect_slow_events(&times, &channels, &cfg);
+            let valid = protocolo::valid_time_s(&times, 5.0);
+            let duration = times.last().copied().unwrap_or(0.0) - times.first().copied().unwrap_or(0.0);
+            let propagations: Vec<_> = (0..channels.len().saturating_sub(1)).map(|ch| {
+                protocolo::propagation(&events, ch, ch + 1,
+                    arg_f64(&args, "--max-lag-s", 900.0).max(1.0),
+                    arg_f64(&args, "--distance-cm", 2.0).max(0.0),
+                    duration, 199, 7)
+            }).collect();
+            let report = serde_json::json!({
+                "arquivo": path, "sha256_bruto": protocolo::sha256_hex(&bytes),
+                "amostras": times.len(), "canais": channels.len(),
+                "duracao_s": duration, "tempo_valido_s": valid,
+                "detector": cfg, "eventos": events,
+                "taxa_eventos_hora": (0..channels.len()).map(|ch| protocolo::event_rate_per_hour(&events, ch, valid)).collect::<Vec<_>>(),
+                "propagacao_pares_adjacentes": propagations,
+                "aviso": "evento e atraso sao descritivos com nulo circular. Nao provam comunicacao, linguagem ou causa. Geometria e eletrodo precisam viajar com o CSV."
+            });
+            println!("{}", serde_json::to_string_pretty(&report)?);
+            Ok(())
+        }
+        "proveniencia" => {
+            let path = arg_value(&args, "--arquivo").ok_or_else(|| anyhow::anyhow!("uso: proveniencia --arquivo bruto.csv"))?;
+            let bytes = std::fs::read(&path)?;
+            let rows = bytes.iter().filter(|b| **b == b'\n').count();
+            let name = Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());
+            println!("{}", protocolo::manifest_line(&name, &bytes, rows));
             Ok(())
         }
         other => anyhow::bail!("comando desconhecido: {other}. Use --help"),
